@@ -18,6 +18,7 @@ import { Constancy, HeatLegend, Rhythm } from "./heatmaps";
 import { CostMix, ModelTable } from "./breakdowns";
 import { ShareButton, type ShareStats } from "./share";
 import { Mark } from "./mark";
+import { compact, fixed, Num, usd } from "./num";
 
 type Source = "all" | Provider;
 const RANGE_NAMES: Record<RangeKey, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time" };
@@ -40,7 +41,7 @@ function Section({ title, kicker, right, children, className }: { title: string;
   );
 }
 
-function Stat({ label, value, note, d }: { label: string; value: string; note?: React.ReactNode; d?: number | null }) {
+function Stat({ label, value, note, d }: { label: string; value: React.ReactNode; note?: React.ReactNode; d?: number | null }) {
   return (
     <div className="px-5 py-4 sm:px-6 sm:py-5">
       <div className="text-[12px] text-ink-3">{label}</div>
@@ -164,7 +165,22 @@ function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
         state === "error" && "text-ink",
       )}
     >
-      {state === "done" ? <RiCheckLine className="size-4 text-good" aria-hidden /> : <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} aria-hidden />}
+      {/* both icons stay mounted so the swap can cross-fade, like the theme toggle's sun and moon */}
+      <span className="relative inline-flex size-4" aria-hidden>
+        <RiRefreshLine
+          className={cn(
+            "size-4 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity",
+            state === "loading" && "animate-spin",
+            state === "done" ? "scale-50 opacity-0" : "scale-100 opacity-100",
+          )}
+        />
+        <RiCheckLine
+          className={cn(
+            "absolute inset-0 size-4 text-good transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity",
+            state === "done" ? "scale-100 opacity-100" : "scale-50 opacity-0",
+          )}
+        />
+      </span>
       <span className="hidden sm:inline" aria-hidden>{text}</span>
     </button>
     </>
@@ -173,6 +189,8 @@ function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
 
 export function Dashboard({ data: initial }: { data: UsageData }) {
   const [data, setData] = useState(initial);
+  // Numbers roll only when live data replaces them (page open, Reload); a range/source switch turns it off again.
+  const [roll, setRoll] = useState(false);
   const [range, setRange] = useState<RangeKey>("30d");
   const [source, setSource] = useState<Source>("all");
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
@@ -267,7 +285,12 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <ReloadButton onData={setData} />
+          <ReloadButton
+            onData={(d) => {
+              setRoll(true);
+              setData(d);
+            }}
+          />
           <ThemeToggle />
           <ShareButton stats={share} />
         </div>
@@ -275,11 +298,21 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
 
       {/* controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
-        <Segmented label="Time range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <Segmented
+          label="Time range"
+          value={range}
+          onChange={(r) => {
+            setRoll(false);
+            setRange(r);
+          }}
+          options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
         <Segmented
           label="Source"
           value={source}
-          onChange={setSource}
+          onChange={(s) => {
+            setRoll(false);
+            setSource(s);
+          }}
           options={[
             { value: "all", label: "All" },
             ...PROVIDERS.map((p) => ({
@@ -307,7 +340,13 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           <h1>
             <span className="mb-4 block text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</span>{" "}
             <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-              <span className="text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">{big.unit ? big.value : fmtTokens(m.t.tokens)}</span>{" "}
+              <span className="hero-num text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">
+                {big.unit ? (
+                  <Num value={Number(big.value.replace(/,/g, ""))} format={fixed(big.value.split(".")[1]?.length ?? 0)} animate={roll} />
+                ) : (
+                  <Num value={m.t.tokens} format={compact} animate={roll} />
+                )}
+              </span>{" "}
               {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
             </span>
           </h1>
@@ -338,10 +377,10 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           </p>
         </div>
         <div style={{ "--enter-delay": "140ms" } as React.CSSProperties} className="enter grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
-          <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
-          <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={m.inputSide ? `${fmtPct(hit)} of input read from cache` : "Nothing read yet"} />
-          <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
-          <Stat label="Current streak" value={`${m.streak.current}d`} note={`Longest ${m.streak.longest}d · ${plural(m.streak.activeDays, "active day")}`} />
+          <Stat label="API-equivalent cost" value={<Num value={Math.round(m.t.cost)} format={usd} animate={roll} />} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
+          <Stat label="Saved by caching" value={<Num value={Math.round(m.t.cacheSavings)} format={usd} animate={roll} />} note={m.inputSide ? `${fmtPct(hit)} of input read from cache` : "Nothing read yet"} />
+          <Stat label="Output written" value={<Num value={m.t.output} format={compact} animate={roll} />} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
+          <Stat label="Current streak" value={<Num value={m.streak.current} suffix="d" animate={roll} />} note={`Longest ${m.streak.longest}d · ${plural(m.streak.activeDays, "active day")}`} />
         </div>
       </section>
 

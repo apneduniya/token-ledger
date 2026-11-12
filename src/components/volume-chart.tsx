@@ -1,6 +1,7 @@
 "use client";
 
-import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Bucket, Provider, SeriesPoint } from "@/lib/usage";
 import { daysBetween, fmtDay, fmtHour, fmtTokens, fmtUSD, PROVIDERS } from "@/lib/usage";
 
@@ -19,6 +20,10 @@ export function VolumeChart({
   metric: Metric;
   visible: Record<Provider, boolean>;
 }) {
+  // Hovered bar index; the rest dim so the tooltip clearly belongs to one bar. Pointer devices only: touch has no
+  // "leave", so a tap would leave the chart dimmed.
+  const [active, setActive] = useState<number | null>(null);
+  const canHover = () => typeof window !== "undefined" && window.matchMedia("(hover: hover) and (pointer: fine)").matches;
   const keyFor = (p: Provider) => (metric === "tokens" ? p : (`${p}Cost` as const));
   const fmt = (n: number) => (metric === "tokens" ? fmtTokens(n) : fmtUSD(n, n >= 100 ? 0 : 2));
   const shown = PROVIDERS.filter((p) => visible[p.key]);
@@ -46,7 +51,9 @@ export function VolumeChart({
           accessibilityLayer
           title={`${metric === "tokens" ? "Tokens" : "API-equivalent cost"} per ${bucket}`}
           data={points}
-          margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap={points.length > 60 ? 1 : "22%"}>
+          margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap={points.length > 60 ? 1 : "22%"}
+          onMouseMove={(st) => canHover() && setActive(typeof st?.activeTooltipIndex === "number" ? st.activeTooltipIndex : null)}
+          onMouseLeave={() => setActive(null)}>
           {/* With nothing to plot, skip the grid and value ticks: an invented 0–4 scale reads as data. */}
           {!empty && <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="0" />}
           <XAxis
@@ -106,7 +113,11 @@ export function VolumeChart({
               radius={i === shown.length - 1 ? [4, 4, 0, 0] : [0, 0, 0, 0]}
               isAnimationActive={false}
               maxBarSize={36}
-            />
+            >
+              {points.map((p, j) => (
+                <Cell key={p.key} className="bar-cell" fillOpacity={active === null || active === j ? 1 : 0.4} />
+              ))}
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>

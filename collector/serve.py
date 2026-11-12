@@ -110,7 +110,10 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (extra or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # caller gave up (e.g. a timeout); the refreshed data is still cached for the next one
 
     def do_GET(self):
         path = self.path.split("?", 1)[0]

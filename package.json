@@ -12,6 +12,7 @@
     "refresh": "scripts/refresh.sh"
   },
   "dependencies": {
+    "@number-flow/react": "0.6.2",
     "@remixicon/react": "4.6.0",
     "class-variance-authority": "^0.7.1",
     "clsx": "2.1.1",

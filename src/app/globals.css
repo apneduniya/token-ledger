@@ -48,6 +48,8 @@
   color-scheme: light;
 
   --dur-press: 160ms; /* button press feedback */
+  --dur-hover: 120ms; /* hover emphasis (chart bar dimming) */
+  --dur-number: 600ms; /* digit roll when live data replaces the snapshot */
   --dur-swap: 200ms; /* small icon / state swaps */
   --dur-modal: 250ms; /* dialog enter */
   --dur-exit: 150ms; /* dialog exit, quicker than enter */
@@ -162,6 +164,19 @@ body {
 @media (prefers-contrast: more) {
   :root:not(.dark) { --ink-3: var(--ink-2); --line: #c9c3b6; }
   .dark { --ink-3: var(--ink-2); --line: #4a4641; }
+}
+
+/* Number Flow pads each number by its fade-mask height so rolling digits fade at the edges; take that back with
+   a negative margin so animated numbers sit exactly where the plain text did. */
+number-flow-react {
+  line-height: inherit; /* its own default is 1; the hero is set at 0.9 */
+  --number-flow-mask-height: 0.25em; /* the default; smaller lets slivers of neighbouring digits show mid-roll */
+  margin-block: calc(-1 * var(--number-flow-mask-height));
+}
+
+/* Volume chart: the bars you're not on dim, so the tooltip clearly belongs to one bar. */
+.bar-cell {
+  transition: fill-opacity var(--dur-hover) var(--ease-out);
 }
 
 /* Reduced motion: fewer and gentler, not zero. Drop travel and delays, keep the fades. */

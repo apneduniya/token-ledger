@@ -101,3 +101,10 @@ Checked and fine: `prefers-reduced-motion` (already covered), `color-scheme` and
 | 8 | All time | Dialog copy "a card of the all time" | "a card of all-time totals" |
 
 Held up: $1.6M and $5.5M stat values at 390px (the earlier clamp), "1.36 trillion" hero, long ids truncated with `title` and provider label kept, "3 more" row, Codex-only and Claude-only legends and share bars, single-hour 24H chart, empty share card ("—", "0 days"), year heatmap scrolled to today on phones. (Headless `--screenshot` misreports that scroll and the chart height; Playwright measurements confirmed both are correct.)
+
+## Third motion pass (2026-11-12)
+
+- **Number roll on live data** (`src/components/num.tsx`, Number Flow 0.6.2, pinned): hero number and the four stats roll only when live data replaces them (page open swaps the deploy snapshot for live numbers, and Reload). Range/source switches set `animated={false}`, so comparing ranges stays instant. Default trend (odometer: every changed digit rolls the way the number moved); `trend={0}` was tried and read as noise on bigger jumps. 600ms roll / 250ms fade on `--ease-out`. Number Flow's mask padding is cancelled with a negative margin and `line-height: inherit`, so the layout matches the old plain text (checked: hero and stat boxes within 2px of production).
+- **Chart hover dim**: bars you aren't on drop to 40% over `--dur-hover` (120ms), pointer devices only (touch has no leave, a tap would leave the chart dimmed).
+- **Reload icon**: refresh ↔ check cross-fade with scale, same recipe as the theme icons.
+- Verified with Playwright at 10% playback (CDP `Animation.setPlaybackRate`), frames in /tmp/tl-pw on the VPS.
