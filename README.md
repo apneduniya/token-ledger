@@ -28,6 +28,8 @@ pnpm dev
 scripts/refresh.sh               # same, then `vercel deploy --prod`
 ```
 
+Live at https://tokens.thatsmeadarsh.com.
+
 Environment (optional): `NEXT_PUBLIC_OWNER`, `NEXT_PUBLIC_HANDLE`, `NEXT_PUBLIC_SITE_URL`, `MAC_HOST` (SSH host for the second machine), `RATES` (path to a LiteLLM price file).
 
 ## Stack
