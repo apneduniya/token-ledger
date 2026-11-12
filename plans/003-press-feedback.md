@@ -1,6 +1,6 @@
 # 003 — Press feedback on every pressable control
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: MEDIUM
 - **Category**: Physicality & origin (feedback)

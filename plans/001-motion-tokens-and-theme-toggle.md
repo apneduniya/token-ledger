@@ -1,6 +1,6 @@
 # 001 — Add shared motion tokens; fix the theme-toggle icon swap and reveal curve
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: HIGH
 - **Category**: Physicality & origin / Easing & duration / Cohesion & tokens

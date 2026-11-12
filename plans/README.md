@@ -4,12 +4,12 @@ Written from `improve-animations` (standard effort, non-interactive: top finding
 
 | # | Plan | Severity | Source skill | Status |
 | --- | --- | --- | --- | --- |
-| 001 | [Motion tokens, theme-toggle icon swap and reveal curve](001-motion-tokens-and-theme-toggle.md) | HIGH | improve-animations | TODO |
-| 002 | [Share dialog enter/exit, no preview jump](002-share-dialog-motion.md) | MEDIUM | improve-animations + find-opportunities | TODO |
-| 003 | [Press feedback on pressables](003-press-feedback.md) | MEDIUM | improve-animations | TODO |
-| 004 | [Hero entrance choreography, reduced-motion fade](004-hero-entrance-choreography.md) | LOW | improve-animations + choreograph | TODO |
-| 005 | [Remove dead outline transition on rhythm cells](005-remove-dead-rhythm-transition.md) | LOW | remove-animations | TODO |
-| 006 | [Confirm a successful Reload](006-reload-success-state.md) | LOW | find-animation-opportunities | TODO |
+| 001 | [Motion tokens, theme-toggle icon swap and reveal curve](001-motion-tokens-and-theme-toggle.md) | HIGH | improve-animations | DONE |
+| 002 | [Share dialog enter/exit, no preview jump](002-share-dialog-motion.md) | MEDIUM | improve-animations + find-opportunities | DONE |
+| 003 | [Press feedback on pressables](003-press-feedback.md) | MEDIUM | improve-animations | DONE |
+| 004 | [Hero entrance choreography, reduced-motion fade](004-hero-entrance-choreography.md) | LOW | improve-animations + choreograph | DONE |
+| 005 | [Remove dead outline transition on rhythm cells](005-remove-dead-rhythm-transition.md) | LOW | remove-animations | DONE |
+| 006 | [Confirm a successful Reload](006-reload-success-state.md) | LOW | find-animation-opportunities | DONE |
 
 **Order**: 001 first (adds the tokens everything else uses), then 002–006 in any order.
 

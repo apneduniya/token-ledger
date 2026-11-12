@@ -1,6 +1,6 @@
 # 006 — Confirm a successful Reload
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: LOW
 - **Category**: Missed opportunities (feedback) — from find-animation-opportunities

@@ -22,11 +22,12 @@ export function Segmented<T extends string>({
         return (
           <button
             key={o.value}
+            type="button"
             role="radio"
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "relative rounded-full font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+              "press relative rounded-full font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
               size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]",
               active ? "bg-ink text-paper" : "text-ink-2 hover:text-ink",
             )}

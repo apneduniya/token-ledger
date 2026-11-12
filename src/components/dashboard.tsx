@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
-import { RiArrowDownLine, RiArrowUpLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
@@ -78,12 +78,15 @@ function ThemeToggle() {
     const x = e.clientX || r.left + r.width / 2; // keyboard clicks report 0,0
     const y = e.clientY || r.top + r.height / 2;
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    const css = getComputedStyle(document.documentElement);
+    const easing = css.getPropertyValue("--ease-out").trim() || "cubic-bezier(0.23, 1, 0.32, 1)";
+    const duration = parseFloat(css.getPropertyValue("--dur-reveal")) || 450;
     doc
       .startViewTransition(() => flushSync(() => setTheme(next)))
       .ready.then(() =>
         document.documentElement.animate(
           { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
-          { duration: 450, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
+          { duration, easing, pseudoElement: "::view-transition-new(root)" },
         ),
       )
       .catch(() => {});
@@ -95,16 +98,16 @@ function ThemeToggle() {
       onClick={toggle}
       aria-label="Toggle light and dark theme"
       title="Toggle theme"
-      className="relative inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 transition-colors hover:text-ink"
+      className="press relative inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 hover:text-ink"
     >
-      <RiSunLine className="size-4 rotate-0 scale-100 transition-transform duration-300 motion-reduce:transition-none dark:-rotate-90 dark:scale-0" />
-      <RiMoonClearLine className="absolute size-4 rotate-90 scale-0 transition-transform duration-300 motion-reduce:transition-none dark:rotate-0 dark:scale-100" />
+      <RiSunLine className="size-4 rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:-rotate-90 dark:scale-50 dark:opacity-0" />
+      <RiMoonClearLine className="absolute size-4 rotate-90 scale-50 opacity-0 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:rotate-0 dark:scale-100 dark:opacity-100" />
     </button>
   );
 }
 
 function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
-  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
   async function reload() {
     if (state === "loading") return;
     setState("loading");
@@ -112,26 +115,30 @@ function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
       const res = await fetch("/api/usage", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       onData((await res.json()) as UsageData);
-      setState("idle");
+      setState("done");
+      setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 1600);
     } catch {
       setState("error");
       setTimeout(() => setState("idle"), 4000);
     }
   }
-  const label = state === "loading" ? "Fetching live data" : state === "error" ? "Couldn't refresh, try again" : "Reload live data";
+  const label =
+    state === "loading" ? "Fetching live data" : state === "done" ? "Live data loaded" : state === "error" ? "Couldn't refresh, try again" : "Reload live data";
+  const text = state === "loading" ? "Fetching" : state === "done" ? "Updated" : state === "error" ? "Failed" : "Reload";
   return (
     <button
+      type="button"
       onClick={reload}
       disabled={state === "loading"}
       aria-label={label}
       title={label}
       className={cn(
-        "inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-card px-3 text-[13px] text-ink-2 transition-colors hover:text-ink disabled:cursor-wait",
+        "press inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-card px-3 text-[13px] text-ink-2 hover:text-ink disabled:cursor-wait",
         state === "error" && "text-ink",
       )}
     >
-      <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} />
-      <span className="hidden sm:inline">{state === "loading" ? "Fetching" : state === "error" ? "Failed" : "Reload"}</span>
+      {state === "done" ? <RiCheckLine className="size-4 text-good" /> : <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} />}
+      <span className="hidden sm:inline">{text}</span>
     </button>
   );
 }
@@ -261,14 +268,16 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
       </div>
 
       {/* hero */}
-      <section className="rise relative grid gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end">
+      <section className="relative grid gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end">
         <div>
+          <div className="enter" style={{ "--enter-y": "10px", "--enter-dur": "var(--dur-enter)" } as React.CSSProperties}>
           <div className="mb-4 text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</div>
           <h1 className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
             <span className="text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">{big.unit ? big.value : fmtTokens(m.t.tokens)}</span>
             {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
           </h1>
-          <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2">
+          </div>
+          <p style={{ "--enter-delay": "90ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2">
             Across <span className="tnum text-ink">{m.sessionCount.toLocaleString("en-US")}</span> sessions and{" "}
             <span className="tnum text-ink">{m.t.requests.toLocaleString("en-US")}</span> model calls
             {m.prov.claude.tokens > 0 && m.prov.codex.tokens > 0 && (
@@ -287,7 +296,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
             )}
           </p>
         </div>
-        <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
+        <div style={{ "--enter-delay": "160ms" } as React.CSSProperties} className="enter grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
           <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
           <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={`${fmtPct(hit)} of input read from cache`} />
           <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />

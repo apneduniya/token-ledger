@@ -1,6 +1,6 @@
 # 002 — Give the share dialog an enter/exit and stop its preview jumping on open
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: MEDIUM
 - **Category**: Missed opportunities / Physicality

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Dialog } from "radix-ui";
 import { toPng } from "html-to-image";
 import { RiCheckLine, RiCloseLine, RiDownload2Line, RiLink, RiShareForwardLine, RiTwitterXLine } from "@remixicon/react";
@@ -84,19 +84,17 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
   const cardRef = useRef<HTMLDivElement>(null);
-  const frame = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.5);
 
-  useEffect(() => {
-    if (!open) return;
-    const fit = () => frame.current && setScale(frame.current.clientWidth / 1200);
-    const id = requestAnimationFrame(fit);
-    window.addEventListener("resize", fit);
-    return () => {
-      cancelAnimationFrame(id);
-      window.removeEventListener("resize", fit);
-    };
-  }, [open]);
+  // Measure during commit (before paint) so the preview never opens at the wrong size and jumps.
+  const frame = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const fit = () => setScale(el.clientWidth / 1200);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const url = typeof window !== "undefined" ? window.location.href : site.url;
 
@@ -125,14 +123,14 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
+        <button type="button" className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
           <RiShareForwardLine className="size-4" />
           Share
         </button>
       </Dialog.Trigger>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px] data-[state=open]:animate-in" />
-        <Dialog.Content className="fixed left-1/2 top-1/2 z-50 w-[min(860px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-card p-5 shadow-2xl focus:outline-none sm:p-6">
+        <Dialog.Overlay className="dialog-overlay fixed inset-0 z-40 bg-black/40 backdrop-blur-[2px]" />
+        <Dialog.Content className="dialog-content fixed left-1/2 top-1/2 z-50 w-[min(860px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2 rounded-2xl border border-line bg-card p-5 shadow-2xl focus:outline-none sm:p-6">
           <div className="mb-4 flex items-start justify-between gap-4">
             <div>
               <Dialog.Title className="font-serif text-[26px] leading-tight">Share your ledger</Dialog.Title>
@@ -140,7 +138,7 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
                 A 1200 × 630 card of the {stats.rangeLabel.toLowerCase()}. Totals only, no project names.
               </Dialog.Description>
             </div>
-            <Dialog.Close className="rounded-full p-1.5 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
+            <Dialog.Close className="press rounded-full p-1.5 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
               <RiCloseLine className="size-5" />
             </Dialog.Close>
           </div>
@@ -152,15 +150,15 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
             </div>
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button onClick={download} disabled={busy} className="inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper disabled:opacity-60">
+            <button type="button" onClick={download} disabled={busy} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper disabled:opacity-60">
               <RiDownload2Line className="size-4" />
               {busy ? "Rendering…" : "Download PNG"}
             </button>
-            <button onClick={copy} className="inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
+            <button type="button" onClick={copy} className="press inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
               {copied ? <RiCheckLine className="size-4 text-good" /> : <RiLink className="size-4" />}
               {copied ? "Copied" : "Copy link"}
             </button>
-            <a href={tweet} target="_blank" rel="noreferrer" className="inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
+            <a href={tweet} target="_blank" rel="noreferrer" className="press inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
               <RiTwitterXLine className="size-4" />
               Post
             </a>

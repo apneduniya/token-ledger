@@ -1,6 +1,6 @@
 # 005 — Remove the dead outline transition on the 168 rhythm cells
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: LOW
 - **Category**: Purpose & frequency / Performance (remove-animations)

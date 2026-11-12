@@ -1,6 +1,6 @@
 # 004 — Choreograph the hero entrance; give reduced motion a fade instead of nothing
 
-- **Status**: TODO
+- **Status**: DONE
 - **Commit**: 2f5149e
 - **Severity**: LOW
 - **Category**: Cohesion & tokens / Accessibility

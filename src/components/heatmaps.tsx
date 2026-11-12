@@ -130,7 +130,7 @@ export function Rhythm({ grid }: { grid: number[][] }) {
               {row.map((v, h) => (
                 <div
                   key={h}
-                  className="aspect-square rounded-[3px] transition-[outline] outline-offset-0"
+                  className="aspect-square rounded-[3px]"
                   style={{ background: `var(--heat-${level(v)})`, outline: hover && hover[0] === r && hover[1] === h ? "1.5px solid var(--ink)" : "none" }}
                   onMouseEnter={() => setHover([r, h])}
                   onMouseLeave={() => setHover(null)}
