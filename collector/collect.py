@@ -14,6 +14,7 @@ from datetime import datetime, timedelta, timezone
 
 HOME = os.path.expanduser("~")
 CACHE_VERSION = 1
+FINE_HOURS = 49  # 24h window + the previous 24h it is compared with, + slack
 
 
 def parse_ts(s):
@@ -26,12 +27,15 @@ def parse_ts(s):
 class Agg:
     def __init__(self, tz):
         self.tz = tz
+        self.fine_from = datetime.now(timezone.utc) - timedelta(hours=FINE_HOURS)
         self.rows = defaultdict(lambda: [0, 0, 0, 0, 0, 0, 0])  # in, cacheRead, cacheWrite5m, cacheWrite1h, out, reasoning, requests
         self.sessions = defaultdict(set)  # (hour, provider) -> hashed session ids
 
     def add(self, ts, provider, model, session, inp, cr, cw5, cw1h, out, rsn):
         local = ts.astimezone(self.tz)
         hour = local.strftime("%Y-%m-%dT%H")
+        if ts >= self.fine_from:  # recent usage in 10-minute buckets so "last 24 hours" can cut at the right time
+            hour += f":{local.minute // 10 * 10:02d}"
         r = self.rows[(hour, provider, model or "unknown")]
         r[0] += inp; r[1] += cr; r[2] += cw5; r[3] += cw1h; r[4] += out; r[5] += rsn; r[6] += 1
         if session:

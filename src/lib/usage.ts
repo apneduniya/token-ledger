@@ -97,12 +97,20 @@ export function localNowHour(data: UsageData) {
   return t.toISOString().slice(0, 13);
 }
 
+/** Row keys are "YYYY-MM-DDTHH" (hourly) or "YYYY-MM-DDTHH:MM" (10-minute, last 49h); both read as local wall time. */
+export function keyTime(key: string) {
+  return new Date(key.length > 13 ? `${key}:00Z` : `${key}:00:00Z`).getTime();
+}
+
 export function rangeStartHour(data: UsageData, range: RangeKey): string {
   const now = localNowHour(data);
   if (range === "all") return "";
   if (range === "24h") {
-    const t = new Date(now + ":00:00Z").getTime() - 23 * 3600000;
-    return new Date(t).toISOString().slice(0, 13);
+    // Rolling: the last 49h are stored in 10-minute buckets ("YYYY-MM-DDTHH:MM"), so cut at generatedAt - 24h,
+    // floored to 10 minutes. Must match the "24h" session window in collector/merge.py.
+    const t = new Date(new Date(data.generatedAt).getTime() + data.tzOffsetMin * 60000 - DAY);
+    t.setUTCMinutes(Math.floor(t.getUTCMinutes() / 10) * 10, 0, 0);
+    return t.toISOString().slice(0, 16);
   }
   const days = RANGES.find((r) => r.key === range)!.days;
   return addDays(now.slice(0, 10), -(days - 1)) + "T00";
@@ -117,7 +125,7 @@ export function previousRows(data: UsageData, range: RangeKey) {
   if (range === "all") return null;
   const start = rangeStartHour(data, range);
   const span = range === "24h" ? 24 * 3600000 : RANGES.find((r) => r.key === range)!.days * DAY;
-  const prevStart = new Date(new Date(start + ":00:00Z").getTime() - span).toISOString().slice(0, 13);
+  const prevStart = new Date(keyTime(start) - span).toISOString().slice(0, start.length);
   return data.rows.filter((r) => r[0] >= prevStart && r[0] < start);
 }
 
@@ -167,8 +175,9 @@ export function series(data: UsageData, range: RangeKey): { bucket: Bucket; poin
   const now = localNowHour(data);
   const keys: string[] = [];
   if (bucket === "hour") {
-    const end = new Date(now + ":00:00Z").getTime();
-    for (let i = 23; i >= 0; i--) keys.push(new Date(end - i * 3600000).toISOString().slice(0, 13));
+    // every clock hour the rolling window touches (25 when it starts mid-hour; the first one is partial)
+    const end = keyTime(now);
+    for (let t = keyTime(rangeStartHour(data, range).slice(0, 13)); t <= end; t += 3600000) keys.push(new Date(t).toISOString().slice(0, 13));
   } else {
     const first = range === "all" ? (data.rows[0]?.[0].slice(0, 10) ?? now.slice(0, 10)) : rangeStartHour(data, range).slice(0, 10);
     let k = bucket === "week" ? weekStart(first) : first;
@@ -189,7 +198,7 @@ export function series(data: UsageData, range: RangeKey): { bucket: Bucket; poin
     ]),
   );
   for (const r of rows) {
-    const k = bucket === "hour" ? r[0] : bucket === "week" ? weekStart(r[0].slice(0, 10)) : r[0].slice(0, 10);
+    const k = bucket === "hour" ? r[0].slice(0, 13) : bucket === "week" ? weekStart(r[0].slice(0, 10)) : r[0].slice(0, 10);
     const p = map.get(k);
     if (!p) continue;
     p[r[1]] += r[3] + r[4] + r[5] + r[6];
@@ -258,7 +267,7 @@ export function records(rows: RawRow[]) {
   for (const r of rows) {
     const t = r[3] + r[4] + r[5] + r[6];
     days.set(r[0].slice(0, 10), (days.get(r[0].slice(0, 10)) ?? 0) + t);
-    hours.set(r[0], (hours.get(r[0]) ?? 0) + t);
+    hours.set(r[0].slice(0, 13), (hours.get(r[0].slice(0, 13)) ?? 0) + t);
   }
   const top = (m: Map<string, number>) => [...m.entries()].sort((a, b) => b[1] - a[1])[0];
   return { peakDay: top(days), peakHour: top(hours), activeHours: hours.size, activeDays: days.size };

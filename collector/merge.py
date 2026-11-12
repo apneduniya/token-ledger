@@ -76,8 +76,9 @@ def merge(rates, inputs):
                 acc["*"].update(ids)
         return {k: len(v) for k, v in acc.items()}
 
-    # 24h = the same 24 hourly buckets the page sums (current hour and the 23 before it)
-    windows = {"24h": window((local_now - timedelta(hours=23)).strftime("%Y-%m-%dT%H"))}
+    # 24h = rolling, from generatedAt - 24h floored to 10 minutes; must match rangeStartHour() in src/lib/usage.ts
+    t = local_now - timedelta(hours=24)
+    windows = {"24h": window(t.strftime("%Y-%m-%dT%H:") + f"{t.minute // 10 * 10:02d}")}
     for label, days in (("7d", 7), ("30d", 30), ("90d", 90)):
         windows[label] = window((local_now - timedelta(days=days - 1)).strftime("%Y-%m-%d"))
     windows["all"] = window("")

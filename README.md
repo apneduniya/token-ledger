@@ -19,7 +19,7 @@ raw/{vps,mac}.json + LiteLLM prices ──── collector/merge.py ────
 - **merge.py** unions machines, prices every row with LiteLLM rates (input, cache read, 5 min / 1 h cache writes, output) and precomputes session windows.
 - **Reload button**: the page calls `/api/usage` (a Vercel function), which calls `collector/serve.py` on the VPS with a bearer token kept in Vercel env. The service re-collects here and on the Mac (incremental, ~5 s), at most once a minute however many people click, and returns the same aggregated dataset. It takes no input, so visitors can trigger a recount but never change numbers. Runs as the user service `token-ledger-api` on `127.0.0.1:8330`; token in `~/.config/token-ledger/api.env`.
 - On open the page swaps its built-in snapshot for live data, so it shows current numbers without pressing Reload.
-- 24H means the current clock hour plus the 23 before it (data is hourly), so it can differ from a rolling 24h count by up to an hour of usage. Sessions use the same window.
+- 24H is rolling: the collector keeps the last 49 hours in 10-minute buckets (`YYYY-MM-DDTHH:MM` keys; older data stays hourly), so the window starts at generatedAt − 24h floored to 10 minutes. Sessions use the same window.
 - The site is otherwise static. All filtering (24H to all time, Claude Code / Codex) runs in the browser, and the URL keeps the view (`?range=7d&source=claude`).
 
 Costs are API-equivalent estimates. Subscription plans bill differently.
