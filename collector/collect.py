@@ -5,13 +5,15 @@ Output contains only: hour bucket, provider, model, token counts, request
 counts and per-day session counts. No paths, project names, prompts or ids
 leave this script.
 
-usage: collect.py [--tz-offset-min 330] [--out FILE]
+usage: collect.py [--tz-offset-min 330] [--out FILE] [--cache STATE.json]
+The cache holds only offsets and per-message token counts, never content.
 """
 import argparse, glob, hashlib, json, os, sys
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone
 
 HOME = os.path.expanduser("~")
+CACHE_VERSION = 1
 
 
 def parse_ts(s):
@@ -36,97 +38,153 @@ class Agg:
             self.sessions[(hour[:10], provider)].add(hashlib.sha1(session.encode()).hexdigest()[:12])
 
 
-def collect_claude(agg, root):
-    best = {}  # message key -> record; a message is logged once per content block, keep the most complete usage
-    anon = 0
+def _scan(path, entry, handle):
+    """Feed lines appended since the last scan to handle(line, state); keep offsets in entry."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    if entry and entry.get("ino") == st.st_ino and entry.get("off", 0) <= st.st_size and entry.get("size", 0) <= st.st_size:
+        if entry["size"] == st.st_size and entry.get("mtime") == st.st_mtime:
+            return entry  # unchanged
+    else:
+        entry = None
+    if entry is None:
+        entry = {"ino": st.st_ino, "off": 0, "recs": {}, "state": {}}
+    try:
+        fh = open(path, "rb")
+    except OSError:
+        return None
+    with fh:
+        fh.seek(entry["off"])
+        buf = fh.read()
+    cut = buf.rfind(b"\n") + 1  # leave a partial last line for next time
+    for raw in buf[:cut].splitlines():
+        handle(raw.decode("utf-8", "replace"), entry)
+    entry["off"] += cut
+    entry["size"], entry["mtime"] = st.st_size, st.st_mtime
+    return entry
+
+
+def _claude_line(line, entry):
+    if '"usage"' not in line or '"assistant"' not in line:
+        return
+    try:
+        d = json.loads(line)
+    except Exception:
+        return
+    if d.get("type") != "assistant":
+        return
+    m = d.get("message") or {}
+    u = m.get("usage")
+    model = m.get("model")
+    if not u or model == "<synthetic>":
+        return
+    if not parse_ts(d.get("timestamp", "")):
+        return
+    cc = u.get("cache_creation") or {}
+    cw_total = u.get("cache_creation_input_tokens") or 0
+    cw1h = cc.get("ephemeral_1h_input_tokens") or 0
+    rec = [d["timestamp"], model, d.get("sessionId"), u.get("input_tokens") or 0,
+           u.get("cache_read_input_tokens") or 0, max(cw_total - cw1h, 0), cw1h,
+           u.get("output_tokens") or 0,
+           ((u.get("output_tokens_details") or {}).get("thinking_tokens")) or 0]
+    if m.get("id"):
+        key = f"{m['id']}|{d.get('requestId')}"
+    else:
+        n = entry["state"].get("anon", 0) + 1
+        entry["state"]["anon"] = n
+        key = f"anon|{n}"
+    prev = entry["recs"].get(key)
+    if prev is None or sum(rec[3:8]) > sum(prev[3:8]):
+        entry["recs"][key] = rec
+
+
+def _codex_line(line, entry):
+    if '"token_count"' not in line and '"turn_context"' not in line and '"session_meta"' not in line:
+        return
+    try:
+        d = json.loads(line)
+    except Exception:
+        return
+    st = entry["state"]
+    t, p = d.get("type"), d.get("payload") or {}
+    if t == "session_meta":
+        st["session"] = p.get("id") or p.get("session_id")
+    elif t == "turn_context":
+        st["model"] = p.get("model") or st.get("model")
+    elif t == "event_msg" and p.get("type") == "token_count":
+        info = p.get("info")
+        if not info:
+            return
+        tot = (info.get("total_token_usage") or {}).get("total_tokens")
+        if tot is not None and tot == st.get("last_total"):
+            return  # duplicate emission
+        st["last_total"] = tot
+        lu = info.get("last_token_usage") or {}
+        if not parse_ts(d.get("timestamp", "")):
+            return
+        inp = lu.get("input_tokens") or 0
+        cached = lu.get("cached_input_tokens") or 0
+        cw = lu.get("cache_write_input_tokens") or 0
+        n = len(entry["recs"])
+        entry["recs"][str(n)] = [d["timestamp"], st.get("model"), st.get("session"), max(inp - cached - cw, 0), cached, cw, 0,
+                                 lu.get("output_tokens") or 0, lu.get("reasoning_output_tokens") or 0]
+
+
+def collect(agg, root, provider, cache):
+    handle = _claude_line if provider == "claude" else _codex_line
+    files = cache.setdefault(provider, {})
+    seen = set()
     for path in glob.iglob(os.path.join(root, "**", "*.jsonl"), recursive=True):
-        try:
-            fh = open(path, encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        with fh:
-            for line in fh:
-                if '"usage"' not in line or '"assistant"' not in line:
-                    continue
-                try:
-                    d = json.loads(line)
-                except Exception:
-                    continue
-                if d.get("type") != "assistant":
-                    continue
-                m = d.get("message") or {}
-                u = m.get("usage")
-                model = m.get("model")
-                if not u or model == "<synthetic>":
-                    continue
-                ts = parse_ts(d.get("timestamp", ""))
-                if not ts:
-                    continue
-                cc = u.get("cache_creation") or {}
-                cw_total = u.get("cache_creation_input_tokens") or 0
-                cw1h = cc.get("ephemeral_1h_input_tokens") or 0
-                rec = (ts, model, d.get("sessionId"), u.get("input_tokens") or 0,
-                       u.get("cache_read_input_tokens") or 0, max(cw_total - cw1h, 0), cw1h,
-                       u.get("output_tokens") or 0,
-                       ((u.get("output_tokens_details") or {}).get("thinking_tokens")) or 0)
-                key = (m.get("id"), d.get("requestId"))
-                if not key[0]:
-                    anon += 1
-                    key = ("anon", anon)
-                prev = best.get(key)
+        seen.add(path)
+        e = _scan(path, files.get(path), handle)
+        if e is None:
+            files.pop(path, None)
+        else:
+            files[path] = e
+    for gone in set(files) - seen:
+        del files[gone]  # deleted logs drop out, as in a full rescan
+    if provider == "claude":
+        best = {}  # a message is logged once per content block and may repeat across files; keep the most complete usage
+        for path, e in files.items():
+            for key, rec in e["recs"].items():
+                k = (path, key) if key.startswith("anon|") else key
+                prev = best.get(k)
                 if prev is None or sum(rec[3:8]) > sum(prev[3:8]):
-                    best[key] = rec
-    for ts, model, session, *nums in best.values():
-        agg.add(ts, "claude", model, session, *nums)
-
-
-def collect_codex(agg, root):
-    for path in glob.iglob(os.path.join(root, "**", "*.jsonl"), recursive=True):
-        model, session, last_total = None, None, None
-        try:
-            fh = open(path, encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        with fh:
-            for line in fh:
-                if '"token_count"' not in line and '"turn_context"' not in line and '"session_meta"' not in line:
-                    continue
-                try:
-                    d = json.loads(line)
-                except Exception:
-                    continue
-                t, p = d.get("type"), d.get("payload") or {}
-                if t == "session_meta":
-                    session = p.get("id") or p.get("session_id")
-                elif t == "turn_context":
-                    model = p.get("model") or model
-                elif t == "event_msg" and p.get("type") == "token_count":
-                    info = p.get("info")
-                    if not info:
-                        continue
-                    tot = (info.get("total_token_usage") or {}).get("total_tokens")
-                    if tot is not None and tot == last_total:
-                        continue  # duplicate emission
-                    last_total = tot
-                    lu = info.get("last_token_usage") or {}
-                    ts = parse_ts(d.get("timestamp", ""))
-                    if not ts:
-                        continue
-                    inp = lu.get("input_tokens") or 0
-                    cached = lu.get("cached_input_tokens") or 0
-                    cw = lu.get("cache_write_input_tokens") or 0
-                    agg.add(ts, "codex", model, session, max(inp - cached - cw, 0), cached, cw, 0,
-                            lu.get("output_tokens") or 0, lu.get("reasoning_output_tokens") or 0)
+                    best[k] = rec
+        recs = best.values()
+    else:
+        recs = (r for e in files.values() for r in e["recs"].values())
+    for ts, model, session, *nums in recs:
+        agg.add(parse_ts(ts), provider, model, session, *nums)
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--tz-offset-min", type=int, default=330)
     ap.add_argument("--out", default="-")
+    ap.add_argument("--cache", help="state file; later runs only read bytes appended since the last one")
     a = ap.parse_args()
     agg = Agg(timezone(timedelta(minutes=a.tz_offset_min)))
-    collect_claude(agg, os.path.join(HOME, ".claude", "projects"))
-    collect_codex(agg, os.path.join(HOME, ".codex", "sessions"))
+    cache = {}
+    if a.cache:
+        try:
+            with open(a.cache) as f:
+                cache = json.load(f)
+            if cache.get("v") != CACHE_VERSION:
+                cache = {}
+        except (OSError, ValueError):
+            cache = {}
+    cache["v"] = CACHE_VERSION
+    collect(agg, os.path.join(HOME, ".claude", "projects"), "claude", cache)
+    collect(agg, os.path.join(HOME, ".codex", "sessions"), "codex", cache)
+    if a.cache:
+        os.makedirs(os.path.dirname(os.path.abspath(a.cache)), exist_ok=True)
+        tmp = a.cache + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(cache, f, separators=(",", ":"))
+        os.replace(tmp, a.cache)
     out = {
         "version": 1,
         "generatedAt": datetime.now(timezone.utc).isoformat(),

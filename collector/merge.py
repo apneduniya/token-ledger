@@ -28,20 +28,13 @@ def find_rate(rates, model):
     return None
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--rates", required=True)
-    ap.add_argument("--out", required=True)
-    ap.add_argument("inputs", nargs="+")
-    a = ap.parse_args()
-    rates = load_rates(a.rates)
-
+def merge(rates, inputs):
+    """inputs: collector outputs (dicts). Returns the site dataset."""
     rows = defaultdict(lambda: [0] * 7)
     sessions = defaultdict(set)
     tz = 330
     generated = None
-    for path in a.inputs:
-        d = json.load(open(path))
+    for d in inputs:
         tz = d.get("tzOffsetMin", tz)
         g = datetime.fromisoformat(d["generatedAt"])
         generated = max(generated, g) if generated else g
@@ -92,9 +85,19 @@ def main():
         "sessionWindows": windows,
         "unpriced": sorted(unpriced),
     }
+    return data
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--rates", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("inputs", nargs="+")
+    a = ap.parse_args()
+    data = merge(load_rates(a.rates), [json.load(open(p)) for p in a.inputs])
     with open(a.out, "w") as f:
         json.dump(data, f, separators=(",", ":"))
-    print(f"{len(out_rows)} rows, unpriced: {sorted(unpriced) or 'none'}")
+    print(f"{len(data['rows'])} rows, unpriced: {data['unpriced'] or 'none'}")
 
 
 if __name__ == "__main__":

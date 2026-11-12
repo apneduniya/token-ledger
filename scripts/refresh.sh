@@ -5,14 +5,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p raw src/data
 
-python3 collector/collect.py --out raw/vps.json
+STATE="$HOME/.cache/token-ledger"; mkdir -p "$STATE"
+python3 collector/collect.py --cache "$STATE/collect-state.json" --out raw/vps.json
 
 # Mac: optional, keep the last snapshot if it's asleep or offline
 if [[ -n "${MAC_HOST:-mac}" ]] && ssh -o ConnectTimeout=6 -o BatchMode=yes "${MAC_HOST:-mac}" true 2>/dev/null; then
-  scp -q collector/collect.py "${MAC_HOST:-mac}":/tmp/token-ledger-collect.py
-  if ssh "${MAC_HOST:-mac}" 'python3 /tmp/token-ledger-collect.py --out /tmp/token-ledger-mac.json; s=$?; rm -f /tmp/token-ledger-collect.py; exit $s'; then
-    scp -q "${MAC_HOST:-mac}":/tmp/token-ledger-mac.json raw/mac.json.tmp && mv raw/mac.json.tmp raw/mac.json
-    ssh "${MAC_HOST:-mac}" rm -f /tmp/token-ledger-mac.json
+  if ssh "${MAC_HOST:-mac}" 'mkdir -p ~/.cache/token-ledger && python3 - --cache ~/.cache/token-ledger/collect-state.json' <collector/collect.py >raw/mac.json.tmp; then
+    mv raw/mac.json.tmp raw/mac.json
+  else
+    rm -f raw/mac.json.tmp
   fi
 else
   echo "mac unreachable, using last snapshot" >&2

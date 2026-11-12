@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useTheme } from "next-themes";
-import { RiArrowDownLine, RiArrowUpLine, RiComputerLine, RiMoonClearLine, RiSunLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowUpLine, RiComputerLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
@@ -79,7 +79,41 @@ function ThemeToggle() {
   );
 }
 
-export function Dashboard({ data }: { data: UsageData }) {
+function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
+  const [state, setState] = useState<"idle" | "loading" | "error">("idle");
+  async function reload() {
+    if (state === "loading") return;
+    setState("loading");
+    try {
+      const res = await fetch("/api/usage", { cache: "no-store" });
+      if (!res.ok) throw new Error(String(res.status));
+      onData((await res.json()) as UsageData);
+      setState("idle");
+    } catch {
+      setState("error");
+      setTimeout(() => setState("idle"), 4000);
+    }
+  }
+  const label = state === "loading" ? "Fetching live data" : state === "error" ? "Couldn't refresh, try again" : "Reload live data";
+  return (
+    <button
+      onClick={reload}
+      disabled={state === "loading"}
+      aria-label={label}
+      title={label}
+      className={cn(
+        "inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-card px-3 text-[13px] text-ink-2 transition-colors hover:text-ink disabled:cursor-wait",
+        state === "error" && "text-ink",
+      )}
+    >
+      <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} />
+      <span className="hidden sm:inline">{state === "loading" ? "Fetching" : state === "error" ? "Failed" : "Reload"}</span>
+    </button>
+  );
+}
+
+export function Dashboard({ data: initial }: { data: UsageData }) {
+  const [data, setData] = useState(initial);
   const [range, setRange] = useState<RangeKey>("30d");
   const [source, setSource] = useState<Source>("all");
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
@@ -174,6 +208,7 @@ export function Dashboard({ data }: { data: UsageData }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <ReloadButton onData={setData} />
           <ThemeToggle />
           <ShareButton stats={share} />
         </div>
