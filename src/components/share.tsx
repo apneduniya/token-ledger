@@ -124,7 +124,7 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
         <button type="button" className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink">
-          <RiShareForwardLine className="size-4" />
+          <RiShareForwardLine className="size-4" aria-hidden />
           Share
         </button>
       </Dialog.Trigger>
@@ -135,15 +135,15 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
             <div>
               <Dialog.Title className="font-serif text-[26px] leading-tight">Share your ledger</Dialog.Title>
               <Dialog.Description className="mt-1 text-[13px] text-ink-2">
-                A 1200 × 630 card of the {stats.rangeLabel.toLowerCase()}. Totals only, no project names.
+                A 1200 × 630 card of {stats.rangeLabel === "All time" ? "all-time totals" : `the ${stats.rangeLabel.toLowerCase()}`}. Totals only, no project names.
               </Dialog.Description>
             </div>
             <Dialog.Close className="press rounded-full p-1.5 text-ink-3 hover:bg-sunken hover:text-ink" aria-label="Close">
-              <RiCloseLine className="size-5" />
+              <RiCloseLine className="size-5" aria-hidden />
             </Dialog.Close>
           </div>
-          <div ref={frame} className="relative w-full overflow-hidden rounded-xl border border-line" style={{ height: 630 * scale }}>
-            <div style={{ transform: `scale(${scale})`, transformOrigin: "top left", width: 1200 }}>
+          <div ref={frame} role="img" aria-label={`Share card preview: ${stats.tokens.value} ${stats.tokens.unit} tokens, ${stats.rangeLabel.toLowerCase()}`} className="relative w-full overflow-hidden rounded-xl border border-line" style={{ height: 630 * scale }}>
+            <div aria-hidden style={{ transform: `scale(${scale})`, transformOrigin: "top left", width: 1200 }}>
               <div ref={cardRef}>
                 <Card s={stats} />
               </div>
@@ -151,15 +151,16 @@ export function ShareButton({ stats }: { stats: ShareStats }) {
           </div>
           <div className="mt-4 flex flex-wrap items-center gap-2">
             <button type="button" onClick={download} disabled={busy} className="press inline-flex h-9 items-center gap-2 rounded-full bg-ink px-4 text-[13px] font-medium text-paper disabled:opacity-60">
-              <RiDownload2Line className="size-4" />
+              <RiDownload2Line className="size-4" aria-hidden />
               {busy ? "Rendering…" : "Download PNG"}
             </button>
             <button type="button" onClick={copy} className="press inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
-              {copied ? <RiCheckLine className="size-4 text-good" /> : <RiLink className="size-4" />}
+              {copied ? <RiCheckLine className="size-4 text-good" aria-hidden /> : <RiLink className="size-4" aria-hidden />}
               {copied ? "Copied" : "Copy link"}
             </button>
-            <a href={tweet} target="_blank" rel="noreferrer" className="press inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
-              <RiTwitterXLine className="size-4" />
+            <span className="sr-only" role="status">{copied ? "Link copied" : ""}</span>
+            <a href={tweet} target="_blank" rel="noreferrer" aria-label="Post on X (opens in a new tab)" className="press inline-flex h-9 items-center gap-2 rounded-full border border-line-strong px-4 text-[13px] font-medium hover:bg-sunken">
+              <RiTwitterXLine className="size-4" aria-hidden />
               Post
             </a>
             <span className="ml-auto hidden text-[12px] text-ink-3 sm:inline">Tracking since {stats.since}</span>

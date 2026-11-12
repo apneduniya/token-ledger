@@ -122,7 +122,7 @@ export function Rhythm({ grid }: { grid: number[][] }) {
           <span className="text-ink-3">When the work happens, in IST</span>
         )}
       </div>
-      <div className="grid grid-cols-[30px_1fr] gap-x-2">
+      <div className="grid grid-cols-[30px_1fr] gap-x-2" role="img" aria-label="Tokens by weekday and hour of day, in IST">
         <div className="grid grid-rows-7 gap-[3px]">
           {WEEKDAYS.map((d) => (
             <div key={d} className="flex items-center text-[10px] text-ink-3">{d}</div>

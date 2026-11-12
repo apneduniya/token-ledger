@@ -31,7 +31,7 @@ export default async function OG() {
           <div style={{ fontSize: 22, color: "#57534b" }}>{site.handle}</div>
         </div>
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 20, letterSpacing: 3, color: "#8c877c", textTransform: "uppercase" }}>Tokens processed · all time</div>
+          <div style={{ fontSize: 20, letterSpacing: 3, color: "#6f6a61", textTransform: "uppercase" }}>Tokens processed · all time</div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 20, marginTop: 10 }}>
             <div style={{ fontSize: 160, fontWeight: 700, letterSpacing: -7, lineHeight: 1 }}>{big.value}</div>
             <div style={{ fontSize: 64, color: "#57534b", fontStyle: "italic" }}>{big.unit}</div>
@@ -52,7 +52,7 @@ export default async function OG() {
               ["Updated", updated],
             ].map(([k, v]) => (
               <div key={k} style={{ display: "flex", flexDirection: "column" }}>
-                <div style={{ fontSize: 16, color: "#8c877c" }}>{k}</div>
+                <div style={{ fontSize: 16, color: "#6f6a61" }}>{k}</div>
                 <div style={{ marginTop: 4 }}>{v}</div>
               </div>
             ))}

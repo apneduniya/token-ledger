@@ -32,7 +32,7 @@
   --sunken: #efece5;
   --ink: #1b1a17;
   --ink-2: #57534b;
-  --ink-3: #8c877c;
+  --ink-3: #6f6a61; /* 4.9:1 on paper: small labels and notes meet WCAG AA */
   --line: #e5e1d8;
   --line-strong: #d4cfc3;
   --claude: #c4623a;
@@ -61,7 +61,7 @@
   --sunken: #1f1d1b;
   --ink: #f1eee8;
   --ink-2: #b4afa5;
-  --ink-3: #7c776e;
+  --ink-3: #8a857c; /* 4.8:1 on card */
   --line: #2a2825;
   --line-strong: #393632;
   --claude: #d27149;
@@ -94,8 +94,8 @@ button,
   user-select: none;
 }
 
-/* One focus ring for every control that doesn't set its own. */
-:where(button, a, [role="radio"]):focus-visible {
+/* One focus ring for every control that doesn't set its own (the chart is focusable for its keyboard tooltip). */
+:where(button, a, [role="radio"], .recharts-surface):focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
 }
@@ -156,6 +156,12 @@ body {
   .press:active:not(:disabled) {
     transform: scale(0.97);
   }
+}
+
+/* More contrast on request: hairlines and quiet text step up one level. */
+@media (prefers-contrast: more) {
+  :root:not(.dark) { --ink-3: var(--ink-2); --line: #c9c3b6; }
+  .dark { --ink-3: var(--ink-2); --line: #4a4641; }
 }
 
 /* Reduced motion: fewer and gentler, not zero. Drop travel and delays, keep the fades. */
