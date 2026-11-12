@@ -9,6 +9,9 @@ export function ModelTable({ lines, total }: { lines: ModelLine[]; total: number
   const max = top[0]?.totals.tokens ?? 1;
   const restTokens = rest.reduce((s, l) => s + l.totals.tokens, 0);
   const restCost = rest.reduce((s, l) => s + l.totals.cost, 0);
+  // Two ids can prettify to the same name (a dated or suffixed variant); show the raw id for those so rows differ.
+  const names = top.map((l) => prettyModel(l.model));
+  const nameOf = (l: ModelLine, i: number) => (names.indexOf(names[i]) !== names.lastIndexOf(names[i]) ? l.model : names[i]);
   return (
     <div className="text-[13px]">
       <div className="grid grid-cols-[minmax(0,1fr)_72px_72px] gap-x-4 border-b border-line pb-2 text-[11px] uppercase tracking-[0.08em] text-ink-3 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_80px]">
@@ -17,11 +20,11 @@ export function ModelTable({ lines, total }: { lines: ModelLine[]; total: number
         <span className="text-right">Tokens</span>
         <span className="text-right">Cost</span>
       </div>
-      {top.map((l) => (
+      {top.map((l, i) => (
         <div key={l.provider + l.model} className="group grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-x-4 border-b border-line py-2.5 last:border-0 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_80px]">
           <span className="flex min-w-0 items-center gap-2.5">
             <span className="size-2 shrink-0 rounded-[3px]" style={{ background: `var(--${l.provider})` }} />
-            <span className="truncate font-medium text-ink" title={l.model}>{prettyModel(l.model)}</span>
+            <span translate="no" className="truncate font-medium text-ink" title={l.model}>{nameOf(l, i)}</span>
             <span className="hidden shrink-0 whitespace-nowrap text-ink-3 md:inline">{l.provider === "claude" ? "Claude Code" : "Codex"}</span>
           </span>
           <span className="hidden items-center gap-3 sm:flex">
@@ -48,6 +51,7 @@ export function ModelTable({ lines, total }: { lines: ModelLine[]; total: number
 }
 
 export function CostMix({ t }: { t: Totals }) {
+  if (!t.tokens) return <p className="py-8 text-center text-[13px] text-ink-3">No activity in this range.</p>;
   const items = [
     { label: "Cache reads", value: t.costCacheRead, tokens: t.cacheRead },
     { label: "Cache writes", value: t.costCacheWrite, tokens: t.cacheWrite },

@@ -2,7 +2,9 @@
 
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { Bucket, Provider, SeriesPoint } from "@/lib/usage";
-import { fmtTokens, fmtUSD, PROVIDERS } from "@/lib/usage";
+import { daysBetween, fmtDay, fmtHour, fmtTokens, fmtUSD, PROVIDERS } from "@/lib/usage";
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 type Metric = "tokens" | "cost";
 
@@ -24,6 +26,12 @@ export function VolumeChart({
   const tick = (n: number) =>
     n === 0 ? "0" : metric === "tokens" ? fmtTokens(n) : n >= 1000 ? `$${fmtTokens(n)}` : fmtUSD(n, n >= 100 ? 0 : 2);
   const empty = !points.some((p) => shown.some((x) => (p[keyFor(x.key)] as number) > 0));
+  // Ticks come from the bucket key, which is unique; labels repeat once weekly data spans more than a year.
+  const longSpan = points.length > 1 && daysBetween(points[0].key.slice(0, 10), points[points.length - 1].key.slice(0, 10)) > 330;
+  const tickLabel = (k: string) =>
+    bucket === "hour" ? fmtHour(Number(k.slice(11, 13)))
+    : longSpan ? `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`
+    : fmtDay(k);
 
   return (
     <div className="relative h-[280px] w-full sm:h-[320px]">
@@ -33,24 +41,30 @@ export function VolumeChart({
         </p>
       )}
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={points} margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap={points.length > 60 ? 1 : "22%"}>
-          <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="0" />
+        <BarChart
+          // arrow keys move the tooltip bar by bar, so the numbers are reachable without a pointer
+          accessibilityLayer
+          title={`${metric === "tokens" ? "Tokens" : "API-equivalent cost"} per ${bucket}`}
+          data={points}
+          margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap={points.length > 60 ? 1 : "22%"}>
+          {/* With nothing to plot, skip the grid and value ticks: an invented 0–4 scale reads as data. */}
+          {!empty && <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="0" />}
           <XAxis
-            dataKey="label"
+            dataKey="key"
             tickLine={false}
             axisLine={{ stroke: "var(--line-strong)" }}
             // evenly spaced ticks (every Nth bucket from the first) instead of preserveStartEnd's uneven last gap
-            ticks={points.filter((_, i) => i % Math.max(1, Math.ceil(points.length / 6)) === 0).map((p) => p.label)}
+            ticks={points.filter((_, i) => i % Math.max(1, Math.ceil(points.length / 6)) === 0).map((p) => p.key)}
             interval={0}
             tick={{ fill: "var(--ink-3)", fontSize: 11 }}
-            tickFormatter={(v: string) => v.replace("Week of ", "")}
+            tickFormatter={tickLabel}
             dy={6}
           />
           <YAxis
             tickLine={false}
             axisLine={false}
             width={48}
-            tick={{ fill: "var(--ink-3)", fontSize: 11 }}
+            tick={empty ? false : { fill: "var(--ink-3)", fontSize: 11 }}
             tickFormatter={tick}
             className="tnum"
           />
@@ -63,7 +77,7 @@ export function VolumeChart({
               const total = shown.reduce((s, x) => s + (p[keyFor(x.key)] as number), 0);
               return (
                 <div className="min-w-[180px] rounded-xl border border-line bg-card px-3.5 py-3 text-[13px] shadow-[0_8px_30px_rgba(0,0,0,0.08)]">
-                  <div className="mb-2 text-xs text-ink-3">{bucket === "hour" ? `${p.label}, ${p.key.slice(0, 10)}` : p.label}</div>
+                  <div className="mb-2 text-xs text-ink-3">{bucket === "hour" ? `${p.label}, ${fmtDay(p.key, true)}` : bucket === "week" ? `Week of ${fmtDay(p.key, true)}` : fmtDay(p.key, true)}</div>
                   {shown.map((x) => (
                     <div key={x.key} className="flex items-center justify-between gap-6 py-0.5">
                       <span className="flex items-center gap-2 text-ink-2">

@@ -113,8 +113,8 @@ function ThemeToggle() {
       title="Toggle theme"
       className="press relative inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 hover:text-ink"
     >
-      <RiSunLine className="size-4 rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:-rotate-90 dark:scale-50 dark:opacity-0" />
-      <RiMoonClearLine className="absolute size-4 rotate-90 scale-50 opacity-0 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:rotate-0 dark:scale-100 dark:opacity-100" />
+      <RiSunLine aria-hidden className="size-4 rotate-0 scale-100 opacity-100 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:-rotate-90 dark:scale-50 dark:opacity-0" />
+      <RiMoonClearLine aria-hidden className="absolute size-4 rotate-90 scale-50 opacity-0 transition-[transform,opacity] duration-(--dur-swap) ease-out motion-reduce:transition-opacity dark:rotate-0 dark:scale-100 dark:opacity-100" />
     </button>
   );
 }
@@ -148,8 +148,11 @@ function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
   }, []);
   const label =
     state === "loading" ? "Fetching live data" : state === "done" ? "Live data loaded" : state === "error" ? "Couldn't refresh, try again" : "Reload live data";
-  const text = state === "loading" ? "Fetching" : state === "done" ? "Updated" : state === "error" ? "Failed" : "Reload";
+  const text = state === "loading" ? "Fetching…" : state === "done" ? "Updated" : state === "error" ? "Failed" : "Reload";
   return (
+    <>
+    {/* Announce the outcome of a manual reload; the button's own label changes silently. */}
+    <span className="sr-only" role="status">{state === "done" ? "Live data loaded" : state === "error" ? "Couldn't refresh, try again" : ""}</span>
     <button
       type="button"
       onClick={() => reload()}
@@ -161,9 +164,10 @@ function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
         state === "error" && "text-ink",
       )}
     >
-      {state === "done" ? <RiCheckLine className="size-4 text-good" /> : <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} />}
-      <span className="hidden sm:inline">{text}</span>
+      {state === "done" ? <RiCheckLine className="size-4 text-good" aria-hidden /> : <RiRefreshLine className={cn("size-4", state === "loading" && "animate-spin")} aria-hidden />}
+      <span className="hidden sm:inline" aria-hidden>{text}</span>
     </button>
+    </>
   );
 }
 
@@ -258,7 +262,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
         <div className="flex min-w-0 items-center gap-3">
           <Mark className="size-8" />
           <div className="flex min-w-0 items-baseline gap-2">
-            <span className="whitespace-nowrap font-serif text-[24px] leading-none">{site.title}</span>
+            <span translate="no" className="whitespace-nowrap font-serif text-[24px] leading-none">{site.title}</span>
             <span className="hidden truncate text-[13px] text-ink-3 sm:inline">{site.owner}</span>
           </div>
         </div>
@@ -271,7 +275,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
 
       {/* controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
-        <Segmented label="Range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <Segmented label="Time range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
         <Segmented
           label="Source"
           value={source}
@@ -299,14 +303,23 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
       <section className="relative grid gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end">
         <div>
           <div className="enter" style={{ "--enter-y": "10px", "--enter-dur": "var(--dur-enter)" } as React.CSSProperties}>
-          <div className="mb-4 text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</div>
-          <h1 className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
-            <span className="text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">{big.unit ? big.value : fmtTokens(m.t.tokens)}</span>
-            {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
+          {/* The kicker is part of the h1 so the page's only top-level heading says what the number is. */}
+          <h1>
+            <span className="mb-4 block text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</span>{" "}
+            <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+              <span className="text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">{big.unit ? big.value : fmtTokens(m.t.tokens)}</span>{" "}
+              {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
+            </span>
           </h1>
           </div>
           <p style={{ "--enter-delay": "80ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-pretty text-[15px] leading-relaxed text-ink-2">
-            Across <span className="tnum text-ink">{plural(m.sessionCount, "session")}</span> and{" "}
+            Across{" "}
+            {/* session windows come from a separate count that can lag the hourly rows; don't print "0 sessions" next to real calls */}
+            {(m.sessionCount > 0 || !m.t.requests) && (
+              <>
+                <span className="tnum text-ink">{plural(m.sessionCount, "session")}</span> and{" "}
+              </>
+            )}
             <span className="tnum text-ink">{plural(m.t.requests, "model call")}</span>
             {m.prov.claude.tokens > 0 && m.prov.codex.tokens > 0 && (
               <>
@@ -326,7 +339,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
         </div>
         <div style={{ "--enter-delay": "140ms" } as React.CSSProperties} className="enter grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
           <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
-          <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={`${fmtPct(hit)} of input read from cache`} />
+          <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={m.inputSide ? `${fmtPct(hit)} of input read from cache` : "Nothing read yet"} />
           <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
           <Stat label="Current streak" value={`${m.streak.current}d`} note={`Longest ${m.streak.longest}d · ${plural(m.streak.activeDays, "active day")}`} />
         </div>
@@ -385,7 +398,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               <div key={k} className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
                 <dt className="text-ink-3">{k}</dt>
                 <dd className="text-right">
-                  <span className="font-medium text-ink">{v}</span>
+                  <span className="tnum font-medium text-ink">{v}</span>
                   {n && <span className="tnum ml-2 text-ink-3">{n}</span>}
                 </dd>
               </div>

@@ -282,7 +282,8 @@ export function sessionsFor(data: UsageData, range: RangeKey) {
 /* ---------- formatting ---------- */
 
 export function fmtTokens(n: number, digits = 1) {
-  return fmtTokensRaw(n, digits).replace(/\.0+([KMBT])$/, "$1");
+  // Drop trailing zeros so neighbouring values share a precision ("6.5B" next to "13B", not "6.50B").
+  return fmtTokensRaw(n, digits).replace(/(\.\d*?)0+([KMBT])$/, "$1$2").replace(/\.([KMBT])$/, "$1");
 }
 
 function fmtTokensRaw(n: number, digits: number) {
