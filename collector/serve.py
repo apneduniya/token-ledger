@@ -31,6 +31,8 @@ RAW = os.path.join(ROOT, "raw")
 SSH = ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=8", "-o", "ControlMaster=auto",
        "-o", f"ControlPath={STATE}/ssh-%C", "-o", "ControlPersist=900"]
 
+MAC_BACKOFF = float(os.environ.get("MAC_BACKOFF", "600"))
+mac_failed = [0.0]
 lock = threading.Lock()
 cache = {"at": 0.0, "body": b""}
 
@@ -44,7 +46,7 @@ def run(cmd, stdin=None, timeout=60):
 
 
 def collect_vps():
-    return run([sys.executable, os.path.join(HERE, "collect.py"), "--cache", os.path.join(STATE, "collect-state.json")], timeout=120)
+    return run([sys.executable, os.path.join(HERE, "collect.py"), "--cache", os.path.join(RAW, "collect-state.json")], timeout=120)
 
 
 def collect_mac():
@@ -62,13 +64,19 @@ def save(name, d):
 def refresh():
     t0 = time.time()
     with ThreadPoolExecutor(2) as ex:
-        fv, fm = ex.submit(collect_vps), ex.submit(collect_mac)
+        fv = ex.submit(collect_vps)
+        # an asleep Mac costs the full timeout, so after a failure skip it for MAC_BACKOFF seconds
+        fm = ex.submit(collect_mac) if time.time() - mac_failed[0] > MAC_BACKOFF else None
         vps = fv.result()
         try:
+            if fm is None:
+                raise RuntimeError("skipped, failed recently")
             mac = fm.result()
             save("mac.json", mac)
         except Exception as e:  # asleep or offline: keep the last snapshot
-            print(f"mac: {e}", file=sys.stderr)
+            if fm is not None:
+                mac_failed[0] = time.time()
+            print(f"mac: {str(e)[:120]}", file=sys.stderr)
             try:
                 mac = json.load(open(os.path.join(RAW, "mac.json")))
             except (OSError, ValueError):

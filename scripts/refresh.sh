@@ -5,8 +5,8 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p raw src/data
 
-STATE="$HOME/.cache/token-ledger"; mkdir -p "$STATE"
-python3 collector/collect.py --cache "$STATE/collect-state.json" --out raw/vps.json
+
+python3 collector/collect.py --cache raw/collect-state.json --out raw/vps.json
 
 # Mac: optional, keep the last snapshot if it's asleep or offline
 if [[ -n "${MAC_HOST:-mac}" ]] && ssh -o ConnectTimeout=6 -o BatchMode=yes "${MAC_HOST:-mac}" true 2>/dev/null; then

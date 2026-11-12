@@ -27,7 +27,7 @@ class Agg:
     def __init__(self, tz):
         self.tz = tz
         self.rows = defaultdict(lambda: [0, 0, 0, 0, 0, 0, 0])  # in, cacheRead, cacheWrite5m, cacheWrite1h, out, reasoning, requests
-        self.sessions = defaultdict(set)  # (day, provider) -> hashed session ids
+        self.sessions = defaultdict(set)  # (hour, provider) -> hashed session ids
 
     def add(self, ts, provider, model, session, inp, cr, cw5, cw1h, out, rsn):
         local = ts.astimezone(self.tz)
@@ -35,7 +35,7 @@ class Agg:
         r = self.rows[(hour, provider, model or "unknown")]
         r[0] += inp; r[1] += cr; r[2] += cw5; r[3] += cw1h; r[4] += out; r[5] += rsn; r[6] += 1
         if session:
-            self.sessions[(hour[:10], provider)].add(hashlib.sha1(session.encode()).hexdigest()[:12])
+            self.sessions[(hour, provider)].add(hashlib.sha1(session.encode()).hexdigest()[:12])
 
 
 def _scan(path, entry, handle):
@@ -138,13 +138,18 @@ def collect(agg, root, provider, cache):
     seen = set()
     for path in glob.iglob(os.path.join(root, "**", "*.jsonl"), recursive=True):
         seen.add(path)
-        e = _scan(path, files.get(path), handle)
+        prev = files.get(path)
+        if prev and prev.get("gone"):
+            prev = None  # same path came back: rescan it
+        e = _scan(path, prev, handle)
         if e is None:
             files.pop(path, None)
         else:
             files[path] = e
+    # Claude Code deletes transcripts after cleanupPeriodDays (30 by default). Keep what we already counted from
+    # a deleted log so history survives; with --cache this file is the long-term record.
     for gone in set(files) - seen:
-        del files[gone]  # deleted logs drop out, as in a full rescan
+        files[gone]["gone"] = True
     if provider == "claude":
         best = {}  # a message is logged once per content block and may repeat across files; keep the most complete usage
         for path, e in files.items():
@@ -191,7 +196,7 @@ def main():
         "tzOffsetMin": a.tz_offset_min,
         "fields": ["hour", "provider", "model", "input", "cacheRead", "cacheWrite5m", "cacheWrite1h", "output", "reasoning", "requests"],
         "rows": [[h, p, m, *v] for (h, p, m), v in sorted(agg.rows.items())],
-        "sessions": [[day, p, sorted(s)] for (day, p), s in sorted(agg.sessions.items())],
+        "sessions": [[hour, p, sorted(s)] for (hour, p), s in sorted(agg.sessions.items())],  # hourly, so a rolling 24h count is exact
     }
     data = json.dumps(out, separators=(",", ":"))
     if a.out == "-":

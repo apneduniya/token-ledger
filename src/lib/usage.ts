@@ -265,7 +265,8 @@ export function records(rows: RawRow[]) {
 }
 
 export function sessionsFor(data: UsageData, range: RangeKey) {
-  const w = data.sessionWindows[range === "24h" ? "1d" : range] ?? {};
+  // "1d" is the old calendar-day window, kept for datasets built before the rolling "24h" one existed
+  const w = (range === "24h" ? data.sessionWindows["24h"] ?? data.sessionWindows["1d"] : data.sessionWindows[range]) ?? {};
   return { total: w["*"] ?? 0, claude: w.claude ?? 0, codex: w.codex ?? 0 };
 }
 

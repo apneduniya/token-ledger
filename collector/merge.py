@@ -42,8 +42,8 @@ def merge(rates, inputs):
             r = rows[(h, p, m)]
             for i, x in enumerate(v):
                 r[i] += x
-        for day, p, ids in d["sessions"]:
-            sessions[(day, p)].update(ids)
+        for key, p, ids in d["sessions"]:  # "YYYY-MM-DDTHH" (current) or "YYYY-MM-DD" (older snapshots)
+            sessions[(key, p)].update(ids)
 
     out_rows, unpriced = [], set()
     for (h, p, m), (inp, cr, cw5, cw1h, out, rsn, req) in sorted(rows.items()):
@@ -61,18 +61,26 @@ def merge(rates, inputs):
             costs = [None, None, None, None, None]
         out_rows.append([h, p, m, inp, cr, cw5 + cw1h, out, rsn, req, *costs])
 
-    # distinct session counts per day and for standard trailing windows
+    # distinct session counts per day and for the site's ranges
     local_now = generated.astimezone(timezone(timedelta(minutes=tz)))
-    per_day = [[day, p, len(ids)] for (day, p), ids in sorted(sessions.items())]
-    windows = {}
-    for label, days in (("1d", 1), ("7d", 7), ("30d", 30), ("90d", 90), ("all", 100000)):
-        start = (local_now - timedelta(days=days - 1)).strftime("%Y-%m-%d") if days < 100000 else ""
+    daily = defaultdict(set)
+    for (key, p), ids in sessions.items():
+        daily[(key[:10], p)].update(ids)
+    per_day = [[day, p, len(ids)] for (day, p), ids in sorted(daily.items())]
+
+    def window(start):
         acc = defaultdict(set)
-        for (day, p), ids in sessions.items():
-            if day >= start:
+        for (key, p), ids in sessions.items():
+            if key[: len(start)] >= start:  # hour keys compare by hour, day keys by day
                 acc[p].update(ids)
                 acc["*"].update(ids)
-        windows[label] = {k: len(v) for k, v in acc.items()}
+        return {k: len(v) for k, v in acc.items()}
+
+    # 24h = the same 24 hourly buckets the page sums (current hour and the 23 before it)
+    windows = {"24h": window((local_now - timedelta(hours=23)).strftime("%Y-%m-%dT%H"))}
+    for label, days in (("7d", 7), ("30d", 30), ("90d", 90)):
+        windows[label] = window((local_now - timedelta(days=days - 1)).strftime("%Y-%m-%d"))
+    windows["all"] = window("")
 
     data = {
         "version": 1,

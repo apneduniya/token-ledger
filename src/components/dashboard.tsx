@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
-import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiClaudeFill, RiMoonClearLine, RiOpenaiFill, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { paperColor, site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
@@ -121,27 +121,38 @@ function ThemeToggle() {
 
 function ReloadButton({ onData }: { onData: (d: UsageData) => void }) {
   const [state, setState] = useState<"idle" | "loading" | "done" | "error">("idle");
-  async function reload() {
+  // quiet = the automatic fetch on page open: no "Updated"/"Failed" flash, and a failure just keeps the built-in snapshot
+  async function reload(quiet = false) {
     if (state === "loading") return;
     setState("loading");
     try {
       const res = await fetch("/api/usage", { cache: "no-store" });
       if (!res.ok) throw new Error(String(res.status));
       onData((await res.json()) as UsageData);
+      if (quiet) return setState("idle");
       setState("done");
       setTimeout(() => setState((s) => (s === "done" ? "idle" : s)), 1600);
     } catch {
+      if (quiet) return setState("idle");
       setState("error");
       setTimeout(() => setState("idle"), 4000);
     }
   }
+  // The page ships with the snapshot from its last deploy; swap in live numbers as soon as it opens.
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    void reload(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const label =
     state === "loading" ? "Fetching live data" : state === "done" ? "Live data loaded" : state === "error" ? "Couldn't refresh, try again" : "Reload live data";
   const text = state === "loading" ? "Fetching" : state === "done" ? "Updated" : state === "error" ? "Failed" : "Reload";
   return (
     <button
       type="button"
-      onClick={reload}
+      onClick={() => reload()}
       disabled={state === "loading"}
       aria-label={label}
       title={label}
@@ -271,7 +282,11 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               value: p.key as Source,
               label: (
                 <span className="inline-flex items-center gap-1.5">
-                  <span className="size-1.5 rounded-full" style={{ background: `var(--${p.key})` }} />
+                  {p.key === "claude" ? (
+                    <RiClaudeFill className="size-3.5" style={{ color: "var(--claude)" }} aria-hidden />
+                  ) : (
+                    <RiOpenaiFill className="size-3.5" style={{ color: "var(--codex)" }} aria-hidden />
+                  )}
                   {p.label}
                 </span>
               ),
