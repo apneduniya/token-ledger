@@ -8,14 +8,8 @@ mkdir -p raw src/data
 
 python3 collector/collect.py --cache raw/collect-state.json --out raw/vps.json
 
-# Mac: optional, keep the last snapshot if it's asleep or offline
-if [[ -n "${MAC_HOST:-mac}" ]] && ssh -o ConnectTimeout=6 -o BatchMode=yes "${MAC_HOST:-mac}" true 2>/dev/null; then
-  if ssh "${MAC_HOST:-mac}" 'mkdir -p ~/.cache/token-ledger && python3 - --cache ~/.cache/token-ledger/collect-state.json' <collector/collect.py >raw/mac.json.tmp; then
-    mv raw/mac.json.tmp raw/mac.json
-  else
-    rm -f raw/mac.json.tmp
-  fi
-else
+# Mac: optional, keep the last snapshot if it's asleep or offline (mac.sh also backs up its collector state into raw/)
+if ! collector/mac.sh "${MAC_HOST:-mac}" raw; then
   echo "mac unreachable, using last snapshot" >&2
 fi
 

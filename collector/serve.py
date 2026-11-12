@@ -50,8 +50,13 @@ def collect_vps():
 
 
 def collect_mac():
-    remote = "mkdir -p ~/.cache/token-ledger && python3 - --cache ~/.cache/token-ledger/collect-state.json"
-    return run([*SSH, MAC, remote], stdin=os.path.join(HERE, "collect.py"), timeout=25)
+    # mac.sh writes raw/mac.json and keeps a backup of the Mac's collector state in raw/
+    env = {**os.environ, "SSH_OPTS": " ".join(SSH[1:])}
+    p = subprocess.run([os.path.join(HERE, "mac.sh"), MAC, RAW], capture_output=True, timeout=40, env=env)
+    if p.returncode != 0:
+        raise RuntimeError(p.stderr.decode(errors="replace")[-200:] or f"exit {p.returncode}")
+    with open(os.path.join(RAW, "mac.json")) as f:
+        return json.load(f)
 
 
 def save(name, d):
@@ -72,7 +77,6 @@ def refresh():
             if fm is None:
                 raise RuntimeError("skipped, failed recently")
             mac = fm.result()
-            save("mac.json", mac)
         except Exception as e:  # asleep or offline: keep the last snapshot
             if fm is not None:
                 mac_failed[0] = time.time()
