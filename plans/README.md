@@ -64,3 +64,40 @@ Rejected:
 Held up: empty ModelTable state, CostMix with zero cost, delta guards (`prev = 0` → no delta), heatmap levelling with all zeros, records "—" placeholders.
 
 **review-animations** on the full diff: flagged the 90ms first stagger step (outside 30–80ms; now 80/140ms) and a real bug: the CSS minifier rewrites `450ms` as `.45s`, so `parseFloat` gave a 0.45ms reveal; the toggle now reads the unit. Verdict after fixes: approve. Durations over 300ms are the theme reveal (450ms, deliberate full-screen change) and the once-per-visit hero entrance (600ms lead).
+
+## Second design pass
+
+At commit `dd9b3a1`. Same identity (paper and clay, Instrument Serif and Geist); no new colours, fonts or dependencies.
+
+**apple-design** (conservative). The type system already does what the skill asks: negative tracking that grows with size (hero −0.04em, stat values −0.015em, serif titles −0.01em), positive tracking only on small uppercase kickers, tight leading on display text and relaxed leading on body. Depth is borders, not shadows, with a shadow only on true floating layers (tooltip, dialog). Changes: dropped the segmented control's 2%-opacity shadow, the one card-level shadow left in a border-only system; tabular figures on the Records values so they line up with the notes. Left alone: Geist and Instrument Serif have no optical-size axis, so `font-optical-sizing` would do nothing; the hero keeps proportional digits (tabular "1" opens a gap at 104px); the spacing rhythm (16px between cards, 20–24px card padding, 40–56px around the hero) already holds.
+
+**web-design-guidelines** (Vercel Web Interface Guidelines, fetched fresh):
+
+| Issue | Fix |
+| --- | --- |
+| `--ink-3` (labels, notes, axis ticks, footer) was 3.3:1 in light and 4.0:1 in dark, under AA for 11–13px text | Same hue, stepped toward `--ink-2`: `#6f6a61` (4.9:1) and `#8a857c` (4.8:1). The OG image matches |
+| Radiogroups: every option was a tab stop and arrow keys did nothing | ARIA radio keyboard model: roving `tabIndex`, arrows / Home / End move and select |
+| `h1` was the bare number ("3.80 billion") | The kicker moved inside the `h1`; it now reads "Tokens processed · Last 30 days 3.80 billion" with no visual change |
+| Volume chart had no name and no keyboard path to its numbers | Recharts `accessibilityLayer` (arrow keys walk the tooltip) and a `title`; the focus ring covers `.recharts-surface` |
+| Rhythm grid: 168 unlabeled divs | `role="img"` with a label; the hover readout stays a pointer extra (Records carries busiest weekday and hour) |
+| Reload result and "Copied" only changed a label silently | `role="status"` live regions; "Fetching…" gets its ellipsis |
+| Decorative icons in labelled buttons were exposed | `aria-hidden` on them; the share preview is one `role="img"` with a summary; "Post" says it opens a new tab |
+| Model ids and the title could be machine-translated | `translate="no"` |
+| No `prefers-contrast: more` | Quiet text steps up to `--ink-2`, hairlines darken |
+
+Checked and fine: `prefers-reduced-motion` (already covered), `color-scheme` and `theme-color`, focus order (Reload → Theme → Share → Range → Source → Metric → chart), touch targets (36px header buttons, 32/24px segments: above the 24px AA minimum; the segment heights are a deliberate fixed choice). Rejected: a skip link (5 tab stops before the content); per-cell keyboard focus on the heatmaps (hundreds of stops for data that Records and the chart already expose).
+
+**break-ui**, rendered for real this time. A temporary dev-only `/break?case=` route produced eight fixtures (empty, one hour, 1.36T tokens with $1.6M cost, 60–80 character model ids with 11 models, Codex only, Claude only, one model, three years). Each case was shot with headless Chromium at 390 and 1280 px in both themes, plus the share dialog. The route was deleted before committing and nothing toggles in production.
+
+| # | Case | Broke | Fix |
+| --- | --- | --- | --- |
+| 1 | Billions/trillions | Axis ticks mixed precision: "6.50B, 13B, 19.5B" | `fmtTokens` drops trailing zeros ("6.5B") |
+| 2 | Long dated model id | `claude-opus-5-5-2026…` and `claude-opus-5-5` both rendered "Opus 5.5": two identical rows | ModelTable shows the raw id when two rows prettify to the same name |
+| 3 | Three-year span | Weekly ticks "13 Nov … 25 Nov" with no year, and duplicate labels on a category axis | Axis keyed by bucket key; ticks read "Nov 2024" past ~11 months; tooltips carry the year |
+| 4 | Zero rows | Chart drew an invented 0–4 scale through the empty-state line | No grid or value ticks when empty |
+| 5 | Zero rows | Where-the-cost-goes showed four $0.00 / 0% stub bars | Same empty line as Models |
+| 6 | Zero rows | "0.0% of input read from cache" | "Nothing read yet" |
+| 7 | Sessions lagging rows | "Across 0 sessions and 15 model calls" | Sessions clause omitted when 0 but calls exist |
+| 8 | All time | Dialog copy "a card of the all time" | "a card of all-time totals" |
+
+Held up: $1.6M and $5.5M stat values at 390px (the earlier clamp), "1.36 trillion" hero, long ids truncated with `title` and provider label kept, "3 more" row, Codex-only and Claude-only legends and share bars, single-hour 24H chart, empty share card ("—", "0 days"), year heatmap scrolled to today on phones. (Headless `--screenshot` misreports that scroll and the chart height; Playwright measurements confirmed both are correct.)
