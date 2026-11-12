@@ -56,8 +56,10 @@ function Stat({ label, value, note, d }: { label: string; value: string; note?: 
 function Delta({ d, className }: { d: number; className?: string }) {
   const up = d >= 0;
   return (
-    <span className={cn("tnum inline-flex items-center gap-0.5 text-[12px] font-medium text-ink-2", className)}>
-      {up ? <RiArrowUpLine className="size-3.5" /> : <RiArrowDownLine className="size-3.5" />}
+    // Plain inline text (not inline-flex): an icon-first flex box takes the icon's bottom edge as its baseline and
+    // rides above the surrounding text. The arrow is sized and nudged in em so it tracks any font size.
+    <span className={cn("tnum whitespace-nowrap text-[12px] font-medium text-ink-2", className)}>
+      {up ? <RiArrowUpLine className="mr-0.5 inline size-[1.05em] align-[-0.14em]" /> : <RiArrowDownLine className="mr-0.5 inline size-[1.05em] align-[-0.14em]" />}
       {d >= 1 ? `${(1 + d).toFixed(1 + d >= 10 ? 0 : 1)}×` : fmtPct(Math.abs(d), Math.abs(d) >= 0.1 ? 0 : 1)}
     </span>
   );
@@ -301,7 +303,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               <>
                 {" "}
                 <span className="whitespace-nowrap">
-                  <Delta d={tokenDelta} className="align-baseline text-[15px] text-ink" /> vs the {PREV_NAMES[range]}.
+                  <Delta d={tokenDelta} className="text-[15px] text-ink" /> vs the {PREV_NAMES[range]}.
                 </span>
               </>
             )}

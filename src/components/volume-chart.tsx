@@ -39,8 +39,9 @@ export function VolumeChart({
             dataKey="label"
             tickLine={false}
             axisLine={{ stroke: "var(--line-strong)" }}
-            interval="preserveStartEnd"
-            minTickGap={28}
+            // evenly spaced ticks (every Nth bucket from the first) instead of preserveStartEnd's uneven last gap
+            ticks={points.filter((_, i) => i % Math.max(1, Math.ceil(points.length / 6)) === 0).map((p) => p.label)}
+            interval={0}
             tick={{ fill: "var(--ink-3)", fontSize: 11 }}
             tickFormatter={(v: string) => v.replace("Week of ", "")}
             dy={6}
