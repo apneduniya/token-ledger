@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useTheme } from "next-themes";
+import { RiArrowDownLine, RiArrowUpLine, RiComputerLine, RiMoonClearLine, RiSunLine } from "@remixicon/react";
+import { site } from "@/lib/site";
+import type { Provider, RangeKey, UsageData } from "@/lib/usage";
+import {
+  addDays, byModel, byProvider, dailyTotals, delta, filterRows, fmtDay, fmtHour, fmtPct, fmtTokens, fmtTokensLong,
+  fmtUSD, localNowHour, parseDay, prettyModel, previousRows, PROVIDERS, RANGES, records, rhythm, series,
+  sessionsFor, streaks, totalsOf,
+} from "@/lib/usage";
+import { cn } from "@/lib/utils";
+import { Segmented } from "./segmented";
+import { VolumeChart } from "./volume-chart";
+import { Constancy, HeatLegend, Rhythm } from "./heatmaps";
+import { CostMix, ModelTable } from "./breakdowns";
+import { ShareButton, type ShareStats } from "./share";
+import { Mark } from "./mark";
+
+type Source = "all" | Provider;
+const RANGE_NAMES: Record<RangeKey, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time" };
+const PREV_NAMES: Record<RangeKey, string> = { "24h": "previous 24h", "7d": "previous 7 days", "30d": "previous 30 days", "90d": "previous 90 days", all: "" };
+const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+function Section({ title, kicker, right, children, className }: { title: string; kicker?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={cn("rounded-2xl border border-line bg-card p-5 sm:p-6", className)}>
+      <header className="mb-5 flex flex-wrap items-end justify-between gap-3">
+        <div>
+          {kicker && <div className="mb-1 text-[11px] uppercase tracking-[0.12em] text-ink-3">{kicker}</div>}
+          <h2 className="font-serif text-[26px] leading-none tracking-[-0.01em]">{title}</h2>
+        </div>
+        {right}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+function Stat({ label, value, note, d }: { label: string; value: string; note?: React.ReactNode; d?: number | null }) {
+  return (
+    <div className="px-5 py-4 sm:px-6 sm:py-5">
+      <div className="text-[12px] text-ink-3">{label}</div>
+      <div className="mt-1.5 flex items-baseline gap-2">
+        <span className="text-[26px] font-semibold leading-none tracking-[-0.015em] sm:text-[30px]">{value}</span>
+        {d != null && <Delta d={d} />}
+      </div>
+      {note && <div className="mt-1.5 text-[12px] text-ink-3">{note}</div>}
+    </div>
+  );
+}
+
+function Delta({ d, className }: { d: number; className?: string }) {
+  const up = d >= 0;
+  return (
+    <span className={cn("tnum inline-flex items-center gap-0.5 text-[12px] font-medium text-ink-2", className)}>
+      {up ? <RiArrowUpLine className="size-3.5" /> : <RiArrowDownLine className="size-3.5" />}
+      {d >= 1 ? `${(1 + d).toFixed(1 + d >= 10 ? 0 : 1)}×` : fmtPct(Math.abs(d), Math.abs(d) >= 0.1 ? 0 : 1)}
+    </span>
+  );
+}
+
+function ThemeToggle() {
+  const { theme, setTheme } = useTheme();
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
+  const Icon = !mounted ? RiComputerLine : theme === "light" ? RiSunLine : theme === "dark" ? RiMoonClearLine : RiComputerLine;
+  return (
+    <button
+      onClick={() => setTheme(next)}
+      aria-label={`Theme: ${mounted ? theme : "system"}. Switch to ${next}`}
+      title={`Theme: ${mounted ? theme : "system"}`}
+      className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 transition-colors hover:text-ink"
+    >
+      <Icon className="size-4" />
+    </button>
+  );
+}
+
+export function Dashboard({ data }: { data: UsageData }) {
+  const [range, setRange] = useState<RangeKey>("30d");
+  const [source, setSource] = useState<Source>("all");
+  const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
+
+  // keep the view in the URL so a shared link opens on the same range
+  useEffect(() => {
+    const p = new URLSearchParams(window.location.search);
+    const r = p.get("range") as RangeKey | null;
+    if (r && RANGES.some((x) => x.key === r)) setRange(r);
+    const s = p.get("source") as Source | null;
+    if (s === "claude" || s === "codex") setSource(s);
+  }, []);
+  useEffect(() => {
+    const p = new URLSearchParams();
+    if (range !== "30d") p.set("range", range);
+    if (source !== "all") p.set("source", source);
+    const q = p.toString();
+    window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
+  }, [range, source]);
+
+  const scoped = useMemo<UsageData>(
+    () => (source === "all" ? data : { ...data, rows: data.rows.filter((r) => r[1] === source) }),
+    [data, source],
+  );
+  const today = localNowHour(data).slice(0, 10);
+
+  const m = useMemo(() => {
+    const rows = filterRows(scoped, range);
+    const prev = previousRows(scoped, range);
+    const t = totalsOf(rows);
+    const pt = prev ? totalsOf(prev) : null;
+    const s = series(scoped, range);
+    const models = byModel(rows);
+    const prov = byProvider(rows);
+    const daily = dailyTotals(scoped);
+    const streak = streaks(daily, today);
+    const rec = records(rows);
+    const grid = rhythm(rows);
+    const sessions = sessionsFor(data, range);
+    const sessionCount = source === "all" ? sessions.total : sessions[source];
+    const inputSide = t.input + t.cacheRead + t.cacheWrite;
+    const weekdayTotals = grid.map((r) => r.reduce((a, b) => a + b, 0));
+    const busiestDow = weekdayTotals.indexOf(Math.max(...weekdayTotals));
+    const hourTotals = Array.from({ length: 24 }, (_, h) => grid.reduce((a, r) => a + r[h], 0));
+    const busiestHour = hourTotals.indexOf(Math.max(...hourTotals));
+    return { rows, t, pt, s, models, prov, daily, streak, rec, grid, sessionCount, inputSide, busiestDow, busiestHour };
+  }, [scoped, data, range, source, today]);
+
+  const big = fmtTokensLong(m.t.tokens);
+  const hit = m.inputSide ? m.t.cacheRead / m.inputSide : 0;
+  const firstDay = data.rows[0]?.[0].slice(0, 10) ?? today;
+
+  const share: ShareStats = useMemo(() => {
+    const last26 = Array.from({ length: 26 * 7 }, (_, i) => {
+      const dow = (parseDay(today).getUTCDay() + 6) % 7;
+      return addDays(today, -(dow + 25 * 7) + i);
+    });
+    const vals = last26.map((d) => (d <= today ? m.daily.get(d) ?? 0 : 0));
+    const nz = vals.filter((v) => v > 0).sort((a, b) => a - b);
+    const q = (p: number) => nz[Math.floor(p * (nz.length - 1))] ?? 0;
+    const lv = (v: number) => (v <= 0 ? 0 : v <= q(0.25) ? 1 : v <= q(0.5) ? 2 : v <= q(0.75) ? 3 : 4);
+    const pts = m.s.points.slice(-60);
+    return {
+      rangeLabel: RANGE_NAMES[range],
+      tokens: big.unit ? big : { value: fmtTokens(m.t.tokens), unit: "" },
+      cost: fmtUSD(m.t.cost, 0),
+      sessions: m.sessionCount.toLocaleString("en-US"),
+      topModel: m.models[0] ? prettyModel(m.models[0].model) : "—",
+      cacheHit: fmtPct(hit, 1),
+      streak: `${m.streak.current} day${m.streak.current === 1 ? "" : "s"}`,
+      bars: pts.map((p) => ({ claude: source === "codex" ? 0 : p.claude, codex: source === "claude" ? 0 : p.codex })),
+      heat: vals.map(lv),
+      since: fmtDay(firstDay, true),
+    };
+  }, [m, range, big, hit, today, firstDay, source]);
+
+  const visible = { claude: source !== "codex", codex: source !== "claude" };
+  const updated = new Date(data.generatedAt);
+  const updatedLocal = new Date(updated.getTime() + data.tzOffsetMin * 60000);
+  const updatedLabel = `${fmtDay(updatedLocal.toISOString().slice(0, 10), true)}, ${updatedLocal.toISOString().slice(11, 16)} IST`;
+  const tokenDelta = delta(m.t.tokens, m.pt?.tokens);
+
+  return (
+    <div className="mx-auto w-full max-w-[1180px] px-4 pb-16 sm:px-6 lg:px-8">
+      {/* masthead */}
+      <header className="flex items-center justify-between gap-4 py-5 sm:py-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Mark className="size-8" />
+          <div className="flex min-w-0 items-baseline gap-2">
+            <span className="whitespace-nowrap font-serif text-[24px] leading-none">{site.title}</span>
+            <span className="hidden truncate text-[13px] text-ink-3 sm:inline">{site.owner}</span>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <ThemeToggle />
+          <ShareButton stats={share} />
+        </div>
+      </header>
+
+      {/* controls */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
+        <Segmented label="Range" value={range} onChange={setRange} options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <Segmented
+          label="Source"
+          value={source}
+          onChange={setSource}
+          options={[
+            { value: "all", label: "All" },
+            ...PROVIDERS.map((p) => ({
+              value: p.key as Source,
+              label: (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="size-1.5 rounded-full" style={{ background: `var(--${p.key})` }} />
+                  {p.label}
+                </span>
+              ),
+            })),
+          ]}
+        />
+      </div>
+
+      {/* hero */}
+      <section className="rise relative grid gap-8 py-10 sm:py-14 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-end">
+        <div>
+          <div className="mb-4 text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</div>
+          <h1 className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <span className="text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">{big.unit ? big.value : fmtTokens(m.t.tokens)}</span>
+            {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
+          </h1>
+          <p className="mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2">
+            Across <span className="tnum text-ink">{m.sessionCount.toLocaleString("en-US")}</span> sessions and{" "}
+            <span className="tnum text-ink">{m.t.requests.toLocaleString("en-US")}</span> model calls
+            {m.prov.claude.tokens > 0 && m.prov.codex.tokens > 0 && (
+              <>
+                , <span className="text-ink">{fmtPct(m.prov.claude.tokens / m.t.tokens, 0)}</span> through Claude Code
+              </>
+            )}
+            .
+            {tokenDelta != null && (
+              <>
+                {" "}
+                <span className="whitespace-nowrap">
+                  <Delta d={tokenDelta} className="align-baseline text-[15px] text-ink" /> vs the {PREV_NAMES[range]}.
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+        <div className="grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
+          <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
+          <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={`${fmtPct(hit)} of input read from cache`} />
+          <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
+          <Stat label="Current streak" value={`${m.streak.current}d`} note={`Longest ${m.streak.longest}d · ${m.streak.activeDays} active days`} />
+        </div>
+      </section>
+
+      {/* volume */}
+      <Section
+        kicker={m.s.bucket === "hour" ? "Hourly" : m.s.bucket === "week" ? "Weekly" : "Daily"}
+        title="Volume"
+        right={
+          <div className="flex flex-wrap items-center gap-4">
+            <div className="flex items-center gap-4 text-[12px]">
+              {PROVIDERS.filter((p) => visible[p.key]).map((p) => (
+                <span key={p.key} className="flex items-center gap-1.5 text-ink-2">
+                  <span className="size-2 rounded-[3px]" style={{ background: `var(--${p.key})` }} />
+                  {p.label}
+                  <span className="tnum text-ink">{metric === "tokens" ? fmtTokens(m.prov[p.key].tokens) : fmtUSD(m.prov[p.key].cost, 0)}</span>
+                </span>
+              ))}
+            </div>
+            <Segmented size="sm" label="Metric" value={metric} onChange={setMetric} options={[{ value: "tokens", label: "Tokens" }, { value: "cost", label: "Cost" }]} />
+          </div>
+        }
+      >
+        <VolumeChart points={m.s.points} bucket={m.s.bucket} metric={metric} visible={visible} />
+      </Section>
+
+      {/* consistency */}
+      <Section className="mt-4" kicker="Last 12 months" title="Consistency" right={<HeatLegend />}>
+        <Constancy daily={m.daily} today={today} />
+      </Section>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Section kicker={RANGE_NAMES[range]} title="Models">
+          <ModelTable lines={m.models} total={m.t.tokens} />
+        </Section>
+        <Section kicker={RANGE_NAMES[range]} title="Where the cost goes">
+          <CostMix t={m.t} />
+        </Section>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
+        <Section kicker={RANGE_NAMES[range]} title="Rhythm" right={<HeatLegend />}>
+          <Rhythm grid={m.grid} />
+        </Section>
+        <Section kicker={RANGE_NAMES[range]} title="Records">
+          <dl className="divide-y divide-line text-[13px]">
+            {[
+              ["Biggest day", m.rec.peakDay ? fmtDay(m.rec.peakDay[0], true) : "—", m.rec.peakDay ? fmtTokens(m.rec.peakDay[1]) : ""],
+              ["Biggest hour", m.rec.peakHour ? `${fmtDay(m.rec.peakHour[0])}, ${fmtHour(Number(m.rec.peakHour[0].slice(11, 13)))}` : "—", m.rec.peakHour ? fmtTokens(m.rec.peakHour[1]) : ""],
+              ["Busiest weekday", m.t.tokens ? WEEKDAY_NAMES[m.busiestDow] : "—", ""],
+              ["Busiest hour of day", m.t.tokens ? fmtHour(m.busiestHour) : "—", ""],
+              ["Per active day", m.rec.activeDays ? fmtTokens(m.t.tokens / m.rec.activeDays) : "—", m.rec.activeDays ? fmtUSD(m.t.cost / m.rec.activeDays, 0) : ""],
+              ["Per active hour", m.rec.activeHours ? fmtTokens(m.t.tokens / m.rec.activeHours) : "—", `${m.rec.activeHours} hours`],
+            ].map(([k, v, n]) => (
+              <div key={k} className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
+                <dt className="text-ink-3">{k}</dt>
+                <dd className="text-right">
+                  <span className="font-medium text-ink">{v}</span>
+                  {n && <span className="tnum ml-2 text-ink-3">{n}</span>}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </Section>
+      </div>
+
+      <footer className="mt-10 flex flex-col gap-2 border-t border-line pt-6 text-[12px] leading-relaxed text-ink-3 sm:flex-row sm:justify-between">
+        <p className="max-w-[640px]">
+          Read from local Claude Code and Codex session logs on two machines. Only hourly totals per model leave them, never prompts, code or project names.
+          Costs are API-equivalent estimates at public rates; subscription billing differs.
+        </p>
+        <p className="tnum shrink-0">Updated {updatedLabel}</p>
+      </footer>
+    </div>
+  );
+}
