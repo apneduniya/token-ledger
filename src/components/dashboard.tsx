@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
-import { RiArrowDownLine, RiArrowUpLine, RiComputerLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowUpLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
@@ -61,20 +62,43 @@ function Delta({ d, className }: { d: number; className?: string }) {
   );
 }
 
+// Light/dark only; until someone picks, next-themes follows the system setting.
+// The new theme is revealed as a circle growing from the click point (View Transitions API).
 function ThemeToggle() {
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  const next = theme === "light" ? "dark" : theme === "dark" ? "system" : "light";
-  const Icon = !mounted ? RiComputerLine : theme === "light" ? RiSunLine : theme === "dark" ? RiMoonClearLine : RiComputerLine;
+  const { resolvedTheme, setTheme } = useTheme();
+
+  function toggle(e: React.MouseEvent<HTMLButtonElement>) {
+    const next = resolvedTheme === "dark" ? "light" : "dark";
+    const doc = document as Document & { startViewTransition?: (cb: () => void) => { ready: Promise<void> } };
+    if (!doc.startViewTransition || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTheme(next);
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX || r.left + r.width / 2; // keyboard clicks report 0,0
+    const y = e.clientY || r.top + r.height / 2;
+    const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
+    doc
+      .startViewTransition(() => flushSync(() => setTheme(next)))
+      .ready.then(() =>
+        document.documentElement.animate(
+          { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${radius}px at ${x}px ${y}px)`] },
+          { duration: 450, easing: "ease-in-out", pseudoElement: "::view-transition-new(root)" },
+        ),
+      )
+      .catch(() => {});
+  }
+
   return (
     <button
-      onClick={() => setTheme(next)}
-      aria-label={`Theme: ${mounted ? theme : "system"}. Switch to ${next}`}
-      title={`Theme: ${mounted ? theme : "system"}`}
-      className="inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 transition-colors hover:text-ink"
+      type="button"
+      onClick={toggle}
+      aria-label="Toggle light and dark theme"
+      title="Toggle theme"
+      className="relative inline-flex size-9 items-center justify-center rounded-full border border-line bg-card text-ink-2 transition-colors hover:text-ink"
     >
-      <Icon className="size-4" />
+      <RiSunLine className="size-4 rotate-0 scale-100 transition-transform duration-300 motion-reduce:transition-none dark:-rotate-90 dark:scale-0" />
+      <RiMoonClearLine className="absolute size-4 rotate-90 scale-0 transition-transform duration-300 motion-reduce:transition-none dark:rotate-0 dark:scale-100" />
     </button>
   );
 }
