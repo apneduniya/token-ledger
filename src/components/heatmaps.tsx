@@ -60,10 +60,13 @@ export function Constancy({ daily, today }: { daily: Map<string, number>; today:
             <span className="tnum">{hv ? `${fmtTokens(hv)} tokens` : "No activity"}</span>
           </>
         ) : (
-          <span className="text-ink-3">Hover a day for its total</span>
+          <span className="text-ink-3">
+            <span className="pointer-coarse:hidden">Hover</span>
+            <span className="hidden pointer-coarse:inline">Tap</span> a day for its total
+          </span>
         )}
       </div>
-      <div ref={scroller} className="-mx-1 overflow-x-auto px-1 pb-1 [scrollbar-width:thin]">
+      <div ref={scroller} className="-mx-1 overflow-x-auto overscroll-x-contain px-1 pb-1 [scrollbar-width:thin]">
         <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} className="block min-w-[680px] max-w-none sm:w-full sm:h-auto" role="img" aria-label="Daily token activity over the last year">
           {monthLabels.map((m) => (
             <text key={m.x} x={m.x} y={10} fontSize={10} fill="var(--ink-3)">{m.label}</text>
@@ -87,6 +90,7 @@ export function Constancy({ daily, today }: { daily: Map<string, number>; today:
                 strokeWidth={1.5}
                 onMouseEnter={() => setHover(d)}
                 onMouseLeave={() => setHover(null)}
+                onClick={() => setHover(d)}
               >
                 <title>{`${fmtDay(d, true)}: ${v ? fmtTokens(v) + " tokens" : "no activity"}`}</title>
               </rect>
@@ -134,6 +138,7 @@ export function Rhythm({ grid }: { grid: number[][] }) {
                   style={{ background: `var(--heat-${level(v)})`, outline: hover && hover[0] === r && hover[1] === h ? "1.5px solid var(--ink)" : "none" }}
                   onMouseEnter={() => setHover([r, h])}
                   onMouseLeave={() => setHover(null)}
+                  onClick={() => setHover([r, h])}
                   title={`${WEEKDAYS[r]} ${fmtHour(h)}: ${fmtTokens(v)} tokens`}
                 />
               ))}

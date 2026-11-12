@@ -78,6 +78,26 @@
 
 html {
   background: var(--paper);
+  -webkit-tap-highlight-color: transparent; /* .press gives the feedback instead */
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Controls respond on tap without the double-tap wait, and a long press doesn't select their label. */
+button,
+a,
+[role="radio"] {
+  touch-action: manipulation;
+}
+button,
+[role="radio"] {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* One focus ring for every control that doesn't set its own. */
+:where(button, a, [role="radio"]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
 }
 
 body {

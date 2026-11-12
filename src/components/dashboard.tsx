@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
 import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
-import { site } from "@/lib/site";
+import { paperColor, site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
   addDays, byModel, byProvider, dailyTotals, delta, filterRows, fmtDay, fmtHour, fmtPct, fmtTokens, fmtTokensLong,
@@ -22,6 +22,7 @@ import { Mark } from "./mark";
 type Source = "all" | Provider;
 const RANGE_NAMES: Record<RangeKey, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time" };
 const PREV_NAMES: Record<RangeKey, string> = { "24h": "previous 24h", "7d": "previous 7 days", "30d": "previous 30 days", "90d": "previous 90 days", all: "" };
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function Section({ title, kicker, right, children, className }: { title: string; kicker?: string; right?: React.ReactNode; children: React.ReactNode; className?: string }) {
@@ -43,8 +44,8 @@ function Stat({ label, value, note, d }: { label: string; value: string; note?: 
   return (
     <div className="px-5 py-4 sm:px-6 sm:py-5">
       <div className="text-[12px] text-ink-3">{label}</div>
-      <div className="mt-1.5 flex items-baseline gap-2">
-        <span className="text-[26px] font-semibold leading-none tracking-[-0.015em] sm:text-[30px]">{value}</span>
+      <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="tnum text-[clamp(20px,6.6vw,26px)] font-semibold leading-none tracking-[-0.015em] sm:text-[30px]">{value}</span>
         {d != null && <Delta d={d} />}
       </div>
       {note && <div className="mt-1.5 text-[12px] text-ink-3">{note}</div>}
@@ -66,6 +67,14 @@ function Delta({ d, className }: { d: number; className?: string }) {
 // The new theme is revealed as a circle growing from the click point (View Transitions API).
 function ThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
+
+  // The browser chrome / status bar colour comes from <meta name="theme-color">, which only knows the OS scheme,
+  // so a manual pick has to update it too.
+  useEffect(() => {
+    if (!resolvedTheme) return;
+    const color = resolvedTheme === "dark" ? paperColor.dark : paperColor.light;
+    document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute("content", color));
+  }, [resolvedTheme]);
 
   function toggle(e: React.MouseEvent<HTMLButtonElement>) {
     const next = resolvedTheme === "dark" ? "light" : "dark";
@@ -277,9 +286,9 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
             {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
           </h1>
           </div>
-          <p style={{ "--enter-delay": "90ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-[15px] leading-relaxed text-ink-2">
-            Across <span className="tnum text-ink">{m.sessionCount.toLocaleString("en-US")}</span> sessions and{" "}
-            <span className="tnum text-ink">{m.t.requests.toLocaleString("en-US")}</span> model calls
+          <p style={{ "--enter-delay": "90ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-pretty text-[15px] leading-relaxed text-ink-2">
+            Across <span className="tnum text-ink">{plural(m.sessionCount, "session")}</span> and{" "}
+            <span className="tnum text-ink">{plural(m.t.requests, "model call")}</span>
             {m.prov.claude.tokens > 0 && m.prov.codex.tokens > 0 && (
               <>
                 , <span className="text-ink">{fmtPct(m.prov.claude.tokens / m.t.tokens, 0)}</span> through Claude Code
@@ -300,7 +309,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
           <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={`${fmtPct(hit)} of input read from cache`} />
           <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
-          <Stat label="Current streak" value={`${m.streak.current}d`} note={`Longest ${m.streak.longest}d · ${m.streak.activeDays} active days`} />
+          <Stat label="Current streak" value={`${m.streak.current}d`} note={`Longest ${m.streak.longest}d · ${plural(m.streak.activeDays, "active day")}`} />
         </div>
       </section>
 
@@ -352,7 +361,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               ["Busiest weekday", m.t.tokens ? WEEKDAY_NAMES[m.busiestDow] : "—", ""],
               ["Busiest hour of day", m.t.tokens ? fmtHour(m.busiestHour) : "—", ""],
               ["Per active day", m.rec.activeDays ? fmtTokens(m.t.tokens / m.rec.activeDays) : "—", m.rec.activeDays ? fmtUSD(m.t.cost / m.rec.activeDays, 0) : ""],
-              ["Per active hour", m.rec.activeHours ? fmtTokens(m.t.tokens / m.rec.activeHours) : "—", `${m.rec.activeHours} hours`],
+              ["Per active hour", m.rec.activeHours ? fmtTokens(m.t.tokens / m.rec.activeHours) : "—", m.rec.activeHours ? plural(m.rec.activeHours, "hour") : ""],
             ].map(([k, v, n]) => (
               <div key={k} className="flex items-baseline justify-between gap-4 py-2.5 first:pt-0">
                 <dt className="text-ink-3">{k}</dt>
@@ -367,7 +376,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
       </div>
 
       <footer className="mt-10 flex flex-col gap-2 border-t border-line pt-6 text-[12px] leading-relaxed text-ink-3 sm:flex-row sm:justify-between">
-        <p className="max-w-[640px]">
+        <p className="max-w-[640px] text-pretty">
           Read from local Claude Code and Codex session logs on two machines. Only hourly totals per model leave them, never prompts, code or project names.
           Costs are API-equivalent estimates at public rates; subscription billing differs.
         </p>

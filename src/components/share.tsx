@@ -70,7 +70,7 @@ function Card({ s }: { s: ShareStats }) {
           ].map(([k, v]) => (
             <div key={k}>
               <div className="text-[15px] text-ink-3">{k}</div>
-              <div className="mt-1 text-[28px] font-medium tracking-[-0.02em]">{v}</div>
+              <div className="mt-1 truncate pr-4 text-[28px] font-medium tracking-[-0.02em]">{v}</div>
             </div>
           ))}
         </div>

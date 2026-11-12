@@ -21,8 +21,8 @@ export function ModelTable({ lines, total }: { lines: ModelLine[]; total: number
         <div key={l.provider + l.model} className="group grid grid-cols-[minmax(0,1fr)_72px_72px] items-center gap-x-4 border-b border-line py-2.5 last:border-0 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_80px_80px]">
           <span className="flex min-w-0 items-center gap-2.5">
             <span className="size-2 shrink-0 rounded-[3px]" style={{ background: `var(--${l.provider})` }} />
-            <span className="truncate font-medium text-ink">{prettyModel(l.model)}</span>
-            <span className="hidden text-ink-3 md:inline">{l.provider === "claude" ? "Claude Code" : "Codex"}</span>
+            <span className="truncate font-medium text-ink" title={l.model}>{prettyModel(l.model)}</span>
+            <span className="hidden shrink-0 whitespace-nowrap text-ink-3 md:inline">{l.provider === "claude" ? "Claude Code" : "Codex"}</span>
           </span>
           <span className="hidden items-center gap-3 sm:flex">
             <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-sunken">

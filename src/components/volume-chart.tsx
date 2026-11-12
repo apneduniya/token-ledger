@@ -20,9 +20,18 @@ export function VolumeChart({
   const keyFor = (p: Provider) => (metric === "tokens" ? p : (`${p}Cost` as const));
   const fmt = (n: number) => (metric === "tokens" ? fmtTokens(n) : fmtUSD(n, n >= 100 ? 0 : 2));
   const shown = PROVIDERS.filter((p) => visible[p.key]);
+  // Axis ticks stay short so big totals never clip the 48px axis ("$12K", not "$12,345").
+  const tick = (n: number) =>
+    n === 0 ? "0" : metric === "tokens" ? fmtTokens(n) : n >= 1000 ? `$${fmtTokens(n)}` : fmtUSD(n, n >= 100 ? 0 : 2);
+  const empty = !points.some((p) => shown.some((x) => (p[keyFor(x.key)] as number) > 0));
 
   return (
-    <div className="h-[280px] w-full sm:h-[320px]">
+    <div className="relative h-[280px] w-full sm:h-[320px]">
+      {empty && (
+        <p className="pointer-events-none absolute inset-x-0 top-1/2 z-10 -translate-y-1/2 text-center text-[13px] text-ink-3">
+          No activity in this range.
+        </p>
+      )}
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={points} margin={{ top: 8, right: 0, left: 0, bottom: 0 }} barCategoryGap={points.length > 60 ? 1 : "22%"}>
           <CartesianGrid vertical={false} stroke="var(--line)" strokeDasharray="0" />
@@ -41,7 +50,7 @@ export function VolumeChart({
             axisLine={false}
             width={48}
             tick={{ fill: "var(--ink-3)", fontSize: 11 }}
-            tickFormatter={(v: number) => (v === 0 ? "0" : fmt(v))}
+            tickFormatter={tick}
             className="tnum"
           />
           <Tooltip
