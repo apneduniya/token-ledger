@@ -1,0 +1,10 @@
+[Unit]
+Description=Token Ledger: collect usage every 10 min so history is kept and on-click refreshes stay quick
+After=token-ledger-api.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/apps/token-ledger/.env
+Environment=PATH=/home/adarsh/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/bin/sh -c 'curl -fsS -o /dev/null --max-time 90 -H "Authorization: Bearer $LEDGER_API_TOKEN" http://127.0.0.1:8330/usage || { notify "Token Ledger: background collect failed, see journalctl --user -u token-ledger-collect"; exit 1; }'
+Nice=10

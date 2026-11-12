@@ -42,5 +42,4 @@ next-env.d.ts
 
 # collected usage (local only)
 /raw
-/src/data/usage.json
 __pycache__/

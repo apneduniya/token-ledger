@@ -1,13 +1,15 @@
 import { ImageResponse } from "next/og";
-import { usage } from "@/lib/data";
+import { getUsage } from "@/lib/data";
 import { site } from "@/lib/site";
 import { byModel, dailyTotals, fmtTokens, fmtTokensLong, fmtUSD, localNowHour, prettyModel, series, totalsOf } from "@/lib/usage";
 
 export const alt = "Token Ledger: Claude Code and Codex usage";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+export const revalidate = 600; // link previews: current within 10 minutes
 
 export default async function OG() {
+  const usage = await getUsage(600);
   const t = totalsOf(usage.rows);
   const big = fmtTokensLong(t.tokens);
   const top = byModel(usage.rows)[0];

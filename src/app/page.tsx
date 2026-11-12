@@ -1,10 +1,13 @@
 import { Dashboard } from "@/components/dashboard";
-import { usage } from "@/lib/data";
+import { getUsage } from "@/lib/data";
 
-export default function Page() {
+export const revalidate = 60;
+export const maxDuration = 60;
+
+export default async function Page() {
   return (
     <main className="min-h-dvh">
-      <Dashboard data={usage} />
+      <Dashboard data={await getUsage(60)} />
     </main>
   );
 }

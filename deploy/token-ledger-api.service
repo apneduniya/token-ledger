@@ -1,0 +1,15 @@
+[Unit]
+Description=Token Ledger live usage endpoint (127.0.0.1:8330, public via Caddy as ledger-api.boogles.dev)
+After=network-online.target
+
+[Service]
+EnvironmentFile=%h/apps/token-ledger/.env
+WorkingDirectory=%h/apps/token-ledger
+ExecStart=/usr/bin/python3 %h/apps/token-ledger/collector/serve.py
+Restart=on-failure
+RestartSec=5
+MemoryMax=300M
+Nice=10
+
+[Install]
+WantedBy=default.target

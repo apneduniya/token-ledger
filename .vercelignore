@@ -2,5 +2,6 @@ node_modules
 .next
 raw
 collector
-scripts/refresh.sh
+scripts
 .claude
+deploy

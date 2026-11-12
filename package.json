@@ -6,10 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
-    "prebuild": "node scripts/ensure-data.mjs",
-    "predev": "node scripts/ensure-data.mjs",
-    "refresh": "scripts/refresh.sh"
+    "lint": "eslint"
   },
   "dependencies": {
     "@number-flow/react": "0.6.2",

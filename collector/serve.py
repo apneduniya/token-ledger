@@ -86,9 +86,31 @@ def refresh():
             except (OSError, ValueError):
                 mac = None
     save("vps.json", vps)
-    data = merge(load_rates(RATES), [d for d in (vps, mac) if d])
+    data = merge(load_rates(rates_path()), [d for d in (vps, mac) if d])
     print(f"refreshed in {time.time() - t0:.1f}s, {len(data['rows'])} rows", file=sys.stderr)
     return json.dumps(data, separators=(",", ":")).encode()
+
+
+LITELLM = "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json"
+
+
+def rates_path():
+    """T3's cached LiteLLM price file when present, else our own copy in raw/, refreshed daily."""
+    if os.path.getsize(RATES) if os.path.exists(RATES) else 0:
+        return RATES
+    own = os.path.join(RAW, "rates.json")
+    if not os.path.exists(own) or time.time() - os.path.getmtime(own) > 86400:
+        try:
+            import urllib.request
+            with urllib.request.urlopen(LITELLM, timeout=20) as r:
+                body = r.read()
+            json.loads(body)
+            with open(own + ".tmp", "wb") as f:
+                f.write(body)
+            os.replace(own + ".tmp", own)
+        except Exception as e:  # keep the old copy if the download fails
+            print(f"rates download failed: {e}", file=sys.stderr)
+    return own
 
 
 def current():
