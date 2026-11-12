@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
-import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiClaudeFill, RiMoonClearLine, RiOpenaiFill, RiRefreshLine, RiSunLine } from "@remixicon/react";
+import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiMoonClearLine, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { paperColor, site } from "@/lib/site";
 import type { Provider, RangeKey, UsageData } from "@/lib/usage";
 import {
@@ -282,11 +282,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               value: p.key as Source,
               label: (
                 <span className="inline-flex items-center gap-1.5">
-                  {p.key === "claude" ? (
-                    <RiClaudeFill className="size-3.5" style={{ color: "var(--claude)" }} aria-hidden />
-                  ) : (
-                    <RiOpenaiFill className="size-3.5" style={{ color: "var(--codex)" }} aria-hidden />
-                  )}
+                  <span className="size-1.5 rounded-full" style={{ background: `var(--${p.key})` }} />
                   {p.label}
                 </span>
               ),
