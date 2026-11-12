@@ -27,8 +27,9 @@ export function Segmented<T extends string>({
             aria-checked={active}
             onClick={() => onChange(o.value)}
             className={cn(
-              "press relative rounded-full font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
-              size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-[13px]",
+              // flex-centre the label so rich labels (dot + text) sit on the same centre line as plain ones
+              "press relative inline-flex items-center justify-center whitespace-nowrap rounded-full font-medium leading-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink",
+              size === "sm" ? "h-6 px-2.5 text-xs" : "h-8 px-3 text-[13px]",
               active ? "bg-ink text-paper" : "text-ink-2 hover:text-ink",
             )}
           >
