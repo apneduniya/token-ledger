@@ -24,7 +24,7 @@ if [[ ! -s "$RATES" ]]; then
   RATES=raw/rates.json
   curl -fsSL https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json -o "$RATES"
 fi
-python3 collector/merge.py --rates "$RATES" --out src/data/usage.json raw/*.json
+python3 collector/merge.py --rates "$RATES" --out src/data/usage.json raw/vps.json $([[ -s raw/mac.json ]] && echo raw/mac.json)
 
 [[ "${1:-}" == "--no-deploy" ]] && exit 0
 vercel deploy --prod --yes >/tmp/token-ledger-deploy.log 2>&1 || { tail -20 /tmp/token-ledger-deploy.log >&2; exit 1; }
