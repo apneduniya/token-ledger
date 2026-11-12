@@ -24,8 +24,8 @@ It does *not* replay on range/source switches (the section is never remounted), 
 | Element | Role | Starts | Duration | Motion |
 | --- | --- | --- | --- | --- |
 | Kicker + big number (`h1`) | Lead | 0ms | 600ms | fade + 10px rise |
-| Sentence (`p`) | Support | 90ms | 500ms | fade + 6px rise |
-| Stat grid | Support | 160ms | 500ms | fade + 6px rise |
+| Sentence (`p`) | Support | 80ms | 500ms | fade + 6px rise |
+| Stat grid | Support | 140ms | 500ms | fade + 6px rise |
 | Masthead, controls, sections below | Static | — | — | — |
 
 All on `var(--ease-out)`, `animation-fill-mode: both` so delayed items don't flash. Reduced motion: opacity only, no delay, 300ms.
@@ -42,7 +42,7 @@ All on `var(--ease-out)`, `animation-fill-mode: both` so delayed items don't fla
 ## Steps
 
 1. Replace `.rise` and its keyframes with the CSS above.
-2. Remove `rise` from the hero `<section>`; wrap kicker + h1 in a div with `enter` and `style={{ "--enter-y": "10px", "--enter-dur": "var(--dur-enter)" }}`; add `enter` with `--enter-delay: 90ms` to the `p`; `enter` with `--enter-delay: 160ms` to the stat grid.
+2. Remove `rise` from the hero `<section>`; wrap kicker + h1 in a div with `enter` and `style={{ "--enter-y": "10px", "--enter-dur": "var(--dur-enter)" }}`; add `enter` with `--enter-delay: 80ms` to the `p`; `enter` with `--enter-delay: 140ms` to the stat grid.
 
 ## Verification
 

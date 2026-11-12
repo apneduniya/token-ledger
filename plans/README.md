@@ -42,3 +42,25 @@ Rejected:
 
 - Removed: `transition-[outline]` on rhythm cells (005); the dead `animate-in` class (002); the old `.rise` keyframes are replaced by 004.
 - Kept: theme reveal (deliberate, occasional, state indication); Reload spinner (loading indicator); hero entrance (once per visit, never replays); hover colour transitions (≤150ms, ease).
+
+## After implementation
+
+**emil-design-eng design pass** (conservative): one `:focus-visible` ring for every control (Theme, Reload, dialog Close/Download/Copy/Post had none); tabular figures on stat values so they don't jitter between ranges; `text-pretty` on the hero sentence and footer; a quiet "No activity in this range." over an empty volume chart. Left alone: borders over shadows (already the system), type scale, palette.
+
+**mobile-native**: tap highlight off (`.press` gives feedback instead), `touch-action: manipulation` and no label selection on controls, `text-size-adjust`, `theme-color` follows a manual theme pick (it only knew the OS scheme), heatmaps respond to a tap and say "Tap" on coarse pointers, year heatmap scroller has `overscroll-x-contain`. Skipped: `viewport-fit=cover` + safe-area padding (no fixed edge UI; the letterbox already uses the paper colour), `100dvh` changes (`min-h-dvh` on a scrolling document is fine).
+
+**break-ui** (report-only, reasoned from code; no browser here). Fixed in the components, no demo toggle shipped:
+
+| Case | Broke | Fix |
+| --- | --- | --- |
+| One session / one call / one active day | "1 sessions", "1 model calls", "1 active days" | `plural()` helper |
+| Zero rows (fresh clone) | Records showed "0 hours"; chart was a blank grid | Omit the note; empty-state line on the chart |
+| ≥ 1 trillion tokens | "1500.00 billion" overflows the hero on phones and the share card | `T` / "trillion" in `fmtTokens` / `fmtTokensLong` |
+| Cost ≥ $10k on a 320px phone | Stat value plus delta clipped by the grid's `overflow-hidden` | Value row wraps, size `clamp(20px, 6.6vw, 26px)` below `sm` |
+| Cost ≥ $100k in Cost mode | Y-axis labels clip at 48px | Compact ticks (`$120K`) |
+| Very long model id | Truncated with no way to read it; provider label could wrap | `title` with the raw id; provider label `shrink-0 nowrap` |
+| Long top model on share card | Wraps and pushes the card layout | `truncate` |
+
+Held up: empty ModelTable state, CostMix with zero cost, delta guards (`prev = 0` → no delta), heatmap levelling with all zeros, records "—" placeholders.
+
+**review-animations** on the full diff: flagged the 90ms first stagger step (outside 30–80ms; now 80/140ms) and a real bug: the CSS minifier rewrites `450ms` as `.45s`, so `parseFloat` gave a 0.45ms reveal; the toggle now reads the unit. Verdict after fixes: approve. Durations over 300ms are the theme reveal (450ms, deliberate full-screen change) and the once-per-visit hero entrance (600ms lead).

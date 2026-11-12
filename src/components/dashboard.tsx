@@ -89,7 +89,9 @@ function ThemeToggle() {
     const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
     const css = getComputedStyle(document.documentElement);
     const easing = css.getPropertyValue("--ease-out").trim() || "cubic-bezier(0.23, 1, 0.32, 1)";
-    const duration = parseFloat(css.getPropertyValue("--dur-reveal")) || 450;
+    // The minifier may rewrite 450ms as .45s, so read the unit.
+    const raw = css.getPropertyValue("--dur-reveal").trim();
+    const duration = (raw.endsWith("ms") ? parseFloat(raw) : parseFloat(raw) * 1000) || 450;
     doc
       .startViewTransition(() => flushSync(() => setTheme(next)))
       .ready.then(() =>
@@ -286,7 +288,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
             {big.unit && <span className="font-serif text-[36px] italic leading-none text-ink-2 sm:text-[52px]">{big.unit}</span>}
           </h1>
           </div>
-          <p style={{ "--enter-delay": "90ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-pretty text-[15px] leading-relaxed text-ink-2">
+          <p style={{ "--enter-delay": "80ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-pretty text-[15px] leading-relaxed text-ink-2">
             Across <span className="tnum text-ink">{plural(m.sessionCount, "session")}</span> and{" "}
             <span className="tnum text-ink">{plural(m.t.requests, "model call")}</span>
             {m.prov.claude.tokens > 0 && m.prov.codex.tokens > 0 && (
@@ -305,7 +307,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
             )}
           </p>
         </div>
-        <div style={{ "--enter-delay": "160ms" } as React.CSSProperties} className="enter grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
+        <div style={{ "--enter-delay": "140ms" } as React.CSSProperties} className="enter grid grid-cols-2 overflow-hidden rounded-2xl border border-line bg-card [&>*]:border-line [&>*:nth-child(odd)]:border-r [&>*:nth-child(-n+2)]:border-b">
           <Stat label="API-equivalent cost" value={fmtUSD(m.t.cost, 0)} d={delta(m.t.cost, m.pt?.cost)} note={m.t.unpricedRequests ? `${fmtPct(m.t.unpricedRequests / Math.max(m.t.requests, 1))} of calls unpriced` : "At public API rates"} />
           <Stat label="Saved by caching" value={fmtUSD(m.t.cacheSavings, 0)} note={`${fmtPct(hit)} of input read from cache`} />
           <Stat label="Output written" value={fmtTokens(m.t.output)} note={m.t.reasoning ? `incl. ${fmtTokens(m.t.reasoning)} reasoning` : "Generated tokens"} d={delta(m.t.output, m.pt?.output)} />
