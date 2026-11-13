@@ -11,7 +11,8 @@ export type ShareStats = {
   rangeLabel: string;
   tokens: { value: string; unit: string };
   cost: string;
-  sessions: string;
+  /** ["Sessions", n] for presets; ["Model calls", n] for custom ranges, which have no session count */
+  calls: [string, string];
   topModel: string;
   cacheHit: string;
   streak: string;
@@ -63,7 +64,7 @@ function Card({ s }: { s: ShareStats }) {
         <div className="grid grid-cols-5 border-t border-line-strong pt-6">
           {[
             ["API-equivalent", s.cost],
-            ["Sessions", s.sessions],
+            s.calls,
             ["Cache hit rate", s.cacheHit],
             ["Top model", s.topModel],
             ["Streak", s.streak],

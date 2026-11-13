@@ -36,6 +36,11 @@ export const RANGES: { key: RangeKey; label: string; days: number }[] = [
   { key: "all", label: "All", days: Infinity },
 ];
 
+/** A picked period in the data's local time: hour keys "YYYY-MM-DDTHH", `from` inclusive, `to` exclusive. */
+export type CustomRange = { from: string; to: string };
+export type Range = RangeKey | CustomRange;
+export const isCustom = (r: Range): r is CustomRange => typeof r === "object";
+
 export const PROVIDERS: { key: Provider; label: string }[] = [
   { key: "claude", label: "Claude Code" },
   { key: "codex", label: "Codex" },
@@ -116,17 +121,36 @@ export function rangeStartHour(data: UsageData, range: RangeKey): string {
   return addDays(now.slice(0, 10), -(days - 1)) + "T00";
 }
 
-export function filterRows(data: UsageData, range: RangeKey) {
-  const start = rangeStartHour(data, range);
-  return data.rows.filter((r) => r[0] >= start);
+/** Start and (exclusive) end key of a range; end "" means open-ended. Keys compare as strings, so an hour key
+ *  bounds the 10-minute keys inside it ("…T05" <= "…T05:10" < "…T06"). */
+export function rangeBounds(data: UsageData, range: Range): { start: string; end: string } {
+  return isCustom(range) ? { start: range.from, end: range.to } : { start: rangeStartHour(data, range), end: "" };
 }
 
-export function previousRows(data: UsageData, range: RangeKey) {
+export function filterRows(data: UsageData, range: Range) {
+  const { start, end } = rangeBounds(data, range);
+  return data.rows.filter((r) => r[0] >= start && (!end || r[0] < end));
+}
+
+const HOUR = 3600000;
+const spanMs = (range: Exclude<Range, "all">) =>
+  isCustom(range) ? keyTime(range.to) - keyTime(range.from)
+  : range === "24h" ? 24 * HOUR
+  : RANGES.find((r) => r.key === range)!.days * DAY;
+
+/** The same-length stretch just before the range, for the "vs previous" deltas. */
+export function previousRows(data: UsageData, range: Range) {
   if (range === "all") return null;
-  const start = rangeStartHour(data, range);
-  const span = range === "24h" ? 24 * 3600000 : RANGES.find((r) => r.key === range)!.days * DAY;
-  const prevStart = new Date(keyTime(start) - span).toISOString().slice(0, start.length);
+  const { start } = rangeBounds(data, range);
+  const prevStart = new Date(keyTime(start) - spanMs(range)).toISOString().slice(0, start.length);
   return data.rows.filter((r) => r[0] >= prevStart && r[0] < start);
+}
+
+/** Last hour key a custom range covers, capped at the data's "now" so a range ending today has no empty future. */
+function customLastHour(data: UsageData, range: CustomRange) {
+  const last = new Date(keyTime(range.to) - HOUR).toISOString().slice(0, 13);
+  const now = localNowHour(data);
+  return last < now ? last : now;
 }
 
 export function totalsOf(rows: RawRow[]) {
@@ -147,7 +171,11 @@ export type SeriesPoint = {
   codexCost: number;
 };
 
-export function bucketFor(data: UsageData, range: RangeKey): Bucket {
+export function bucketFor(data: UsageData, range: Range): Bucket {
+  if (isCustom(range)) {
+    const hours = spanMs(range) / HOUR;
+    return hours <= 48 ? "hour" : hours <= 120 * 24 ? "day" : "week";
+  }
   if (range === "24h") return "hour";
   if (range === "all") {
     const first = data.rows[0]?.[0].slice(0, 10);
@@ -169,19 +197,21 @@ export const fmtDay = (k: string, withYear = false) => {
 };
 export const fmtHour = (h: number) => (h === 0 ? "12 AM" : h < 12 ? `${h} AM` : h === 12 ? "12 PM" : `${h - 12} PM`);
 
-export function series(data: UsageData, range: RangeKey): { bucket: Bucket; points: SeriesPoint[] } {
+export function series(data: UsageData, range: Range): { bucket: Bucket; points: SeriesPoint[] } {
   const bucket = bucketFor(data, range);
   const rows = filterRows(data, range);
   const now = localNowHour(data);
+  const { start } = rangeBounds(data, range);
+  const lastHour = isCustom(range) ? customLastHour(data, range) : now;
   const keys: string[] = [];
   if (bucket === "hour") {
-    // every clock hour the rolling window touches (25 when it starts mid-hour; the first one is partial)
-    const end = keyTime(now);
-    for (let t = keyTime(rangeStartHour(data, range).slice(0, 13)); t <= end; t += 3600000) keys.push(new Date(t).toISOString().slice(0, 13));
+    // every clock hour the window touches (25 when the rolling 24h starts mid-hour; the first one is partial)
+    const end = keyTime(lastHour);
+    for (let t = keyTime(start.slice(0, 13)); t <= end; t += HOUR) keys.push(new Date(t).toISOString().slice(0, 13));
   } else {
-    const first = range === "all" ? (data.rows[0]?.[0].slice(0, 10) ?? now.slice(0, 10)) : rangeStartHour(data, range).slice(0, 10);
+    const first = range === "all" ? (data.rows[0]?.[0].slice(0, 10) ?? now.slice(0, 10)) : start.slice(0, 10);
     let k = bucket === "week" ? weekStart(first) : first;
-    const last = now.slice(0, 10);
+    const last = lastHour.slice(0, 10);
     while (k <= last) {
       keys.push(k);
       k = addDays(k, bucket === "week" ? 7 : 1);
@@ -273,7 +303,10 @@ export function records(rows: RawRow[]) {
   return { peakDay: top(days), peakHour: top(hours), activeHours: hours.size, activeDays: days.size };
 }
 
-export function sessionsFor(data: UsageData, range: RangeKey) {
+/** Distinct sessions for a preset range. Custom ranges have no precomputed window (a session can span days, so
+ *  daily counts don't add up), so they get null and the page leaves the count out. */
+export function sessionsFor(data: UsageData, range: Range) {
+  if (isCustom(range)) return null;
   // "1d" is the old calendar-day window, kept for datasets built before the rolling "24h" one existed
   const w = (range === "24h" ? data.sessionWindows["24h"] ?? data.sessionWindows["1d"] : data.sessionWindows[range]) ?? {};
   return { total: w["*"] ?? 0, claude: w.claude ?? 0, codex: w.codex ?? 0 };
@@ -323,4 +356,57 @@ export function prettyModel(m: string) {
     return `GPT-${g[1]}${rest ? " " + rest : ""}`;
   }
   return m;
+}
+
+/* ---------- custom ranges: labels and URL form ---------- */
+
+/** "1 – 15 Oct 2026", "28 Sep – 15 Oct", "14 Nov, 9 AM – 6 PM"; the year is left out when `short` and it's this year's. */
+export function customLabel(range: CustomRange, thisYear?: string) {
+  const fromDay = range.from.slice(0, 10);
+  const fromH = Number(range.from.slice(11, 13));
+  const toH = Number(range.to.slice(11, 13));
+  // a range ending at midnight ends on the previous day
+  const lastDay = toH === 0 ? addDays(range.to.slice(0, 10), -1) : range.to.slice(0, 10);
+  const year = (k: string) => (k.slice(0, 4) === thisYear ? "" : " " + k.slice(0, 4));
+  const d = (k: string) => fmtDay(k);
+  if (fromH === 0 && toH === 0) {
+    if (fromDay === lastDay) return d(fromDay) + year(fromDay);
+    if (fromDay.slice(0, 7) === lastDay.slice(0, 7)) return `${parseDay(fromDay).getUTCDate()} – ${d(lastDay)}${year(lastDay)}`;
+    if (fromDay.slice(0, 4) === lastDay.slice(0, 4)) return `${d(fromDay)} – ${d(lastDay)}${year(lastDay)}`;
+    return `${d(fromDay)}${year(fromDay) || " " + fromDay.slice(0, 4)} – ${d(lastDay)}${year(lastDay) || " " + lastDay.slice(0, 4)}`;
+  }
+  // ending at midnight means through the end of lastDay, not "12 AM" (which reads as its start)
+  if (fromDay === lastDay) return `${d(fromDay)}${year(fromDay)}, ${fmtHour(fromH)} – ${toH === 0 ? "end of day" : fmtHour(toH)}`;
+  if (toH === 0) return `${d(fromDay)}, ${fmtHour(fromH)} – end of ${d(lastDay)}${year(lastDay)}`;
+  return `${d(fromDay)}, ${fmtHour(fromH)} – ${d(lastDay)}${year(lastDay)}, ${fmtHour(toH)}`;
+}
+
+/** "previous 15 days", "previous day", "previous 9 hours": the stretch the deltas compare against. */
+export function customPrevLabel(range: CustomRange) {
+  const hours = (keyTime(range.to) - keyTime(range.from)) / HOUR;
+  if (hours % 24 === 0) return hours === 24 ? "previous day" : `previous ${hours / 24} days`;
+  if (hours > 48) return `previous ${+(hours / 24).toFixed(1)} days`; // "previous 7.6 days", not "183 hours"
+  return hours === 1 ? "previous hour" : `previous ${hours} hours`;
+}
+
+/** URL form: whole days as dates with `to` inclusive (?from=2026-10-01&to=2026-10-15); otherwise exact local times
+ *  with `to` exclusive (?from=2026-11-14T09:00&to=2026-11-14T18:00). */
+export function customToParams(range: CustomRange) {
+  if (range.from.endsWith("T00") && range.to.endsWith("T00")) {
+    return { from: range.from.slice(0, 10), to: addDays(range.to.slice(0, 10), -1) };
+  }
+  return { from: `${range.from}:00`, to: `${range.to}:00` };
+}
+
+export function customFromParams(from: string | null, to: string | null): CustomRange | null {
+  const day = /^\d{4}-\d{2}-\d{2}$/, time = /^(\d{4}-\d{2}-\d{2})T(\d{2}):00$/;
+  if (!from || !to) return null;
+  const valid = (k: string) => !Number.isNaN(parseDay(k).getTime()) && dayKey(parseDay(k)) === k;
+  const start = day.test(from) ? `${from}T00` : time.test(from) ? from.slice(0, 13) : null;
+  let end: string | null = null;
+  if (day.test(to)) end = valid(to) ? `${addDays(to, 1)}T00` : null;
+  else if (time.test(to)) end = to.slice(11, 13) === "24" ? `${addDays(to.slice(0, 10), 1)}T00` : to.slice(0, 13);
+  if (!start || !end || !valid(start.slice(0, 10)) || !valid(end.slice(0, 10))) return null;
+  if (Number(start.slice(11, 13)) > 23 || Number(end.slice(11, 13)) > 23 || start >= end) return null;
+  return { from: start, to: end };
 }

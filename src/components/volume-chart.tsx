@@ -34,7 +34,8 @@ export function VolumeChart({
   // Ticks come from the bucket key, which is unique; labels repeat once weekly data spans more than a year.
   const longSpan = points.length > 1 && daysBetween(points[0].key.slice(0, 10), points[points.length - 1].key.slice(0, 10)) > 330;
   const tickLabel = (k: string) =>
-    bucket === "hour" ? fmtHour(Number(k.slice(11, 13)))
+    // a custom hourly view can cross midnight: name the day there instead of "12 AM"
+    bucket === "hour" ? (k.endsWith("T00") && points.length > 25 ? fmtDay(k) : fmtHour(Number(k.slice(11, 13))))
     : longSpan ? `${MONTHS[Number(k.slice(5, 7)) - 1]} ${k.slice(0, 4)}`
     : fmtDay(k);
 

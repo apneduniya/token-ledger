@@ -5,14 +5,15 @@ import { flushSync } from "react-dom";
 import { useTheme } from "next-themes";
 import { RiArrowDownLine, RiArrowUpLine, RiCheckLine, RiClaudeFill, RiMoonClearLine, RiOpenaiFill, RiRefreshLine, RiSunLine } from "@remixicon/react";
 import { paperColor, site } from "@/lib/site";
-import type { Provider, RangeKey, UsageData } from "@/lib/usage";
+import type { CustomRange, Provider, Range, RangeKey, UsageData } from "@/lib/usage";
 import {
-  addDays, byModel, byProvider, dailyTotals, delta, filterRows, fmtDay, fmtHour, fmtPct, fmtTokens, fmtTokensLong,
-  fmtUSD, localNowHour, parseDay, prettyModel, previousRows, PROVIDERS, RANGES, records, rhythm, series,
-  sessionsFor, streaks, totalsOf,
+  addDays, byModel, byProvider, customFromParams, customLabel, customPrevLabel, customToParams, dailyTotals, delta,
+  filterRows, fmtDay, fmtHour, fmtPct, fmtTokens, fmtTokensLong, fmtUSD, isCustom, localNowHour, parseDay, prettyModel,
+  previousRows, PROVIDERS, RANGES, rangeBounds, records, rhythm, series, sessionsFor, streaks, totalsOf,
 } from "@/lib/usage";
 import { cn } from "@/lib/utils";
 import { Segmented } from "./segmented";
+import { RangePicker } from "./range-picker";
 import { VolumeChart } from "./volume-chart";
 import { Constancy, HeatLegend, Rhythm } from "./heatmaps";
 import { CostMix, ModelTable } from "./breakdowns";
@@ -23,6 +24,8 @@ import { compact, fixed, Num, usd } from "./num";
 type Source = "all" | Provider;
 const RANGE_NAMES: Record<RangeKey, string> = { "24h": "Last 24 hours", "7d": "Last 7 days", "30d": "Last 30 days", "90d": "Last 90 days", all: "All time" };
 const PREV_NAMES: Record<RangeKey, string> = { "24h": "previous 24h", "7d": "previous 7 days", "30d": "previous 30 days", "90d": "previous 90 days", all: "" };
+const rangeName = (r: Range) => (isCustom(r) ? customLabel(r) : RANGE_NAMES[r]);
+const prevName = (r: Range) => (isCustom(r) ? customPrevLabel(r) : PREV_NAMES[r]);
 const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -191,7 +194,9 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
   const [data, setData] = useState(initial);
   // Numbers roll only when live data replaces them (page open, Reload); a range/source switch turns it off again.
   const [roll, setRoll] = useState(false);
-  const [range, setRange] = useState<RangeKey>("30d");
+  const [range, setRange] = useState<Range>("30d");
+  // the last applied custom range, kept while a preset is showing so the picker reopens on it
+  const [custom, setCustom] = useState<CustomRange | null>(null);
   const [source, setSource] = useState<Source>("all");
   const [metric, setMetric] = useState<"tokens" | "cost">("tokens");
 
@@ -199,15 +204,23 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     const r = p.get("range") as RangeKey | null;
-    if (r && RANGES.some((x) => x.key === r)) setRange(r);
+    const c = customFromParams(p.get("from"), p.get("to"));
+    if (c) {
+      setCustom(c);
+      setRange(c);
+    } else if (r && RANGES.some((x) => x.key === r)) setRange(r);
     const s = p.get("source") as Source | null;
     if (s === "claude" || s === "codex") setSource(s);
   }, []);
   useEffect(() => {
     const p = new URLSearchParams();
-    if (range !== "30d") p.set("range", range);
+    if (isCustom(range)) {
+      const c = customToParams(range);
+      p.set("from", c.from);
+      p.set("to", c.to);
+    } else if (range !== "30d") p.set("range", range);
     if (source !== "all") p.set("source", source);
-    const q = p.toString();
+    const q = p.toString().replace(/%3A/g, ":"); // "T09:00" reads better in a shared link than "T09%3A00"
     window.history.replaceState(null, "", q ? `?${q}` : window.location.pathname);
   }, [range, source]);
 
@@ -230,7 +243,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
     const rec = records(rows);
     const grid = rhythm(rows);
     const sessions = sessionsFor(data, range);
-    const sessionCount = source === "all" ? sessions.total : sessions[source];
+    const sessionCount = sessions ? (source === "all" ? sessions.total : sessions[source]) : null;
     const inputSide = t.input + t.cacheRead + t.cacheWrite;
     const weekdayTotals = grid.map((r) => r.reduce((a, b) => a + b, 0));
     const busiestDow = weekdayTotals.indexOf(Math.max(...weekdayTotals));
@@ -242,6 +255,11 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
   const big = fmtTokensLong(m.t.tokens);
   const hit = m.inputSide ? m.t.cacheRead / m.inputSide : 0;
   const firstDay = data.rows[0]?.[0].slice(0, 10) ?? today;
+  // a preset's days, so the custom picker opens on what's showing
+  const presetDays = useMemo(() => {
+    const start = rangeBounds(data, isCustom(range) ? "30d" : range).start.slice(0, 10) || firstDay;
+    return { from: start < firstDay ? firstDay : start, to: today };
+  }, [data, range, firstDay, today]);
 
   const share: ShareStats = useMemo(() => {
     const last26 = Array.from({ length: 26 * 7 }, (_, i) => {
@@ -254,10 +272,11 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
     const lv = (v: number) => (v <= 0 ? 0 : v <= q(0.25) ? 1 : v <= q(0.5) ? 2 : v <= q(0.75) ? 3 : 4);
     const pts = m.s.points.slice(-60);
     return {
-      rangeLabel: RANGE_NAMES[range],
+      rangeLabel: rangeName(range),
       tokens: big.unit ? big : { value: fmtTokens(m.t.tokens), unit: "" },
       cost: fmtUSD(m.t.cost, 0),
-      sessions: m.sessionCount.toLocaleString("en-US"),
+      // custom ranges have no session count; the card shows model calls in that slot instead
+      calls: m.sessionCount != null ? ["Sessions", m.sessionCount.toLocaleString("en-US")] : ["Model calls", fmtTokens(m.t.requests)],
       topModel: m.models[0] ? prettyModel(m.models[0].model) : "—",
       cacheHit: fmtPct(hit, 1),
       streak: `${m.streak.current} day${m.streak.current === 1 ? "" : "s"}`,
@@ -298,14 +317,29 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
 
       {/* controls */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-y border-line py-3">
-        <Segmented
-          label="Time range"
-          value={range}
-          onChange={(r) => {
-            setRoll(false);
-            setRange(r);
-          }}
-          options={RANGES.map((r) => ({ value: r.key, label: r.label }))} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Segmented
+            label="Time range"
+            value={isCustom(range) ? "custom" : range}
+            onChange={(r) => {
+              setRoll(false);
+              setRange(r as RangeKey);
+            }}
+            options={RANGES.map((r) => ({ value: r.key as RangeKey | "custom", label: r.label }))} />
+          <RangePicker
+            value={custom}
+            active={isCustom(range)}
+            daily={m.daily}
+            firstDay={firstDay}
+            today={today}
+            initial={presetDays}
+            onApply={(c) => {
+              setRoll(false);
+              setCustom(c);
+              setRange(c);
+            }}
+          />
+        </div>
         <Segmented
           label="Source"
           value={source}
@@ -338,7 +372,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           <div className="enter" style={{ "--enter-y": "10px", "--enter-dur": "var(--dur-enter)" } as React.CSSProperties}>
           {/* The kicker is part of the h1 so the page's only top-level heading says what the number is. */}
           <h1>
-            <span className="mb-4 block text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {RANGE_NAMES[range]}</span>{" "}
+            <span className="mb-4 block text-[12px] uppercase tracking-[0.14em] text-ink-3">Tokens processed · {rangeName(range)}</span>{" "}
             <span className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
               <span className="hero-num text-[68px] font-semibold leading-[0.9] tracking-[-0.04em] sm:text-[104px]">
                 {big.unit ? (
@@ -354,7 +388,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
           <p style={{ "--enter-delay": "80ms" } as React.CSSProperties} className="enter mt-5 max-w-[520px] text-pretty text-[15px] leading-relaxed text-ink-2">
             Across{" "}
             {/* session windows come from a separate count that can lag the hourly rows; don't print "0 sessions" next to real calls */}
-            {(m.sessionCount > 0 || !m.t.requests) && (
+            {m.sessionCount != null && (m.sessionCount > 0 || !m.t.requests) && (
               <>
                 <span className="tnum text-ink">{plural(m.sessionCount, "session")}</span> and{" "}
               </>
@@ -370,7 +404,7 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
               <>
                 {" "}
                 <span className="whitespace-nowrap">
-                  <Delta d={tokenDelta} className="text-[15px] text-ink" /> vs the {PREV_NAMES[range]}.
+                  <Delta d={tokenDelta} className="text-[15px] text-ink" /> vs the {prevName(range)}.
                 </span>
               </>
             )}
@@ -412,19 +446,19 @@ export function Dashboard({ data: initial }: { data: UsageData }) {
       </Section>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Section kicker={RANGE_NAMES[range]} title="Models">
+        <Section kicker={rangeName(range)} title="Models">
           <ModelTable lines={m.models} total={m.t.tokens} />
         </Section>
-        <Section kicker={RANGE_NAMES[range]} title="Where the cost goes">
+        <Section kicker={rangeName(range)} title="Where the cost goes">
           <CostMix t={m.t} />
         </Section>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <Section kicker={RANGE_NAMES[range]} title="Rhythm" right={<HeatLegend />}>
+        <Section kicker={rangeName(range)} title="Rhythm" right={<HeatLegend />}>
           <Rhythm grid={m.grid} />
         </Section>
-        <Section kicker={RANGE_NAMES[range]} title="Records">
+        <Section kicker={rangeName(range)} title="Records">
           <dl className="divide-y divide-line text-[13px]">
             {[
               ["Biggest day", m.rec.peakDay ? fmtDay(m.rec.peakDay[0], true) : "—", m.rec.peakDay ? fmtTokens(m.rec.peakDay[1]) : ""],
