@@ -34,15 +34,17 @@ export function Segmented<T extends string>({
   }
   return (
     <div ref={group} role="radiogroup" aria-label={label} onKeyDown={onKeyDown} className="inline-flex items-center rounded-full border border-line bg-card p-0.5">
-      {options.map((o) => {
+      {options.map((o, idx) => {
         const active = o.value === value;
+        // with nothing checked (a value outside the options, like a custom range) the first option keeps the tab stop
+        const tabStop = active || (idx === 0 && !options.some((x) => x.value === value));
         return (
           <button
             key={o.value}
             type="button"
             role="radio"
             aria-checked={active}
-            tabIndex={active ? 0 : -1}
+            tabIndex={tabStop ? 0 : -1}
             onClick={() => onChange(o.value)}
             className={cn(
               // flex-centre the label so rich labels (dot + text) sit on the same centre line as plain ones

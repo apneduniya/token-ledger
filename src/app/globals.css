@@ -160,6 +160,48 @@ body {
   }
 }
 
+/* Range picker popover: grows from the trigger, leaves quicker than it came. */
+.popover-content {
+  transform-origin: var(--radix-popover-content-transform-origin);
+}
+.popover-content[data-state="open"] { animation: modal-in 180ms var(--ease-out); }
+.popover-content[data-state="closed"] { animation: modal-out var(--dur-exit) var(--ease-out) forwards; }
+
+/* Range picker calendar. The picked span is one continuous band: ends are filled ink, days between sit on sunken. */
+.rdp { --band: color-mix(in oklab, var(--ink) 7%, transparent); }
+.rdp .rdp-cell.is-middle { background: var(--band); }
+.rdp .rdp-cell.is-start:not(.is-end) { background: linear-gradient(to right, transparent 50%, var(--band) 50%); }
+.rdp .rdp-cell.is-end:not(.is-start) { background: linear-gradient(to left, transparent 50%, var(--band) 50%); }
+.rdp .rdp-cell.is-start .rdp-day_button,
+.rdp .rdp-cell.is-end .rdp-day_button { background: var(--ink); color: var(--paper); font-weight: 500; }
+.rdp .rdp-day_button { transition: background-color 120ms ease, color 120ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .rdp .rdp-cell:not(.is-start):not(.is-end):not(.is-disabled) .rdp-day_button:hover { background: var(--band); }
+  .rdp .rdp-cell.is-middle:not(.is-disabled) .rdp-day_button:hover { background: var(--band); }
+}
+/* today is the last pickable day; weight alone marks it, since the activity mark already sits underneath */
+.rdp .rdp-cell.is-today .rdp-day_button { font-weight: 600; }
+.rdp .rdp-cell.is-disabled .rdp-day_button { color: var(--ink-3); opacity: 0.45; cursor: default; }
+.rdp .rdp-day_button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* activity under each date: the Consistency heatmap's colours, so the calendar shows which days had work */
+.rdp .rdp-cell[class*="act-"] .rdp-day_button::after {
+  content: "";
+  position: absolute;
+  bottom: 4px;
+  left: 50%;
+  width: 12px;
+  height: 2px;
+  margin-left: -6px;
+  border-radius: 1px;
+}
+.rdp .act-1 .rdp-day_button::after { background: var(--heat-1); }
+.rdp .act-2 .rdp-day_button::after { background: var(--heat-2); }
+.rdp .act-3 .rdp-day_button::after { background: var(--heat-3); }
+.rdp .act-4 .rdp-day_button::after { background: var(--heat-4); }
+
+:root { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%236f6a61'%3E%3Cpath d='M12 13.17 16.95 8.2l1.41 1.42L12 16 5.64 9.63 7.05 8.2z'/%3E%3C/svg%3E"); }
+.dark { --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%238a857c'%3E%3Cpath d='M12 13.17 16.95 8.2l1.41 1.42L12 16 5.64 9.63 7.05 8.2z'/%3E%3C/svg%3E"); }
+
 /* More contrast on request: hairlines and quiet text step up one level. */
 @media (prefers-contrast: more) {
   :root:not(.dark) { --ink-3: var(--ink-2); --line: #c9c3b6; }
@@ -184,6 +226,8 @@ number-flow-react {
   .enter { animation: fade-in 300ms var(--ease-out) both; }
   .dialog-content[data-state="open"] { animation-name: fade-in; }
   .dialog-content[data-state="closed"] { animation-name: fade-out; }
+  .popover-content[data-state="open"] { animation-name: fade-in; }
+  .popover-content[data-state="closed"] { animation-name: fade-out; }
 }
 
 /* theme toggle: let the clip-path reveal replace the default cross-fade */
