@@ -1,49 +1,113 @@
-# Token Ledger
+<h1 align="center">Token Ledger 📒</h1>
 
-A shareable, report-style page for your Claude Code and Codex token usage: volume over time, a year of consistency, models, where the cost goes, working rhythm and records, plus a 1200 × 630 share card and Open Graph image.
+<p align="center">Every token your <b>Claude Code</b> and <b>Codex</b> have ever used, on one page worth sharing 🔥</p>
 
-Live at https://tokens.thatsmeadarsh.com.
+<div align="center">
 
-## How it works
+[![Live at tokens.thatsmeadarsh.com](https://img.shields.io/badge/Live-tokens.thatsmeadarsh.com-2F5BEA?style=for-the-badge)](https://tokens.thatsmeadarsh.com)
+[![Pull requests welcome](https://img.shields.io/badge/PRs-welcome-1a7f37?style=for-the-badge&logo=github&logoColor=white)](https://github.com/apneduniya/token-ledger/pulls)
+[![Next.js](https://img.shields.io/badge/Next.js-15-111114?style=for-the-badge&logo=nextdotjs&logoColor=white)](src)
+[![Python](https://img.shields.io/badge/Python-no_dependencies-3776AB?style=for-the-badge&logo=python&logoColor=white)](collector)
+[![MIT licence](https://img.shields.io/badge/Licence-MIT-E8590C?style=for-the-badge)](LICENSE)
 
+</div>
+
+<p align="center">
+  <a href="https://tokens.thatsmeadarsh.com"><img src=".github/assets/site.webp" alt="Token Ledger switching from 30 days to all time, then scrolling through volume, consistency and models" width="1000"></a>
+</p>
+
+<p align="center"><i>My real numbers, not a mockup. Yes, I should probably go outside.</i></p>
+
+## 🎥 DEMO
+
+**👉 [tokens.thatsmeadarsh.com](https://tokens.thatsmeadarsh.com)**
+
+| The headline | A year of it |
+|---|---|
+| [![Total tokens, cost and streak](.github/assets/hero.webp)](https://tokens.thatsmeadarsh.com) | [![Consistency heatmap, models and where the cost goes](.github/assets/consistency.webp)](https://tokens.thatsmeadarsh.com) |
+
+## 📙 Features
+
+- 📊 **Volume over time**: from the last 24 hours to all time, by tokens or by cost.
+- 🟧 **A year of consistency**: the heatmap you know, for tokens.
+- 💸 **Where the cost goes**: cache reads, cache writes, output and fresh input.
+- 🧠 **Every model**, with its share and its price.
+- 🖼️ **Share card**: a 1200 × 630 image, and link previews that stay current.
+- 💻 **Many machines, one page**: a laptop and a server add up without double counting.
+- 🗃️ **Keeps your history**: Claude Code deletes old transcripts after 30 days. The counts stay here.
+
+> 🔒 Only token counts leave your machine. Prompts, code, file paths and project names never do.
+
+Costs are what the API would have charged. Subscriptions bill differently.
+
+## 🧠 How it works
+
+```mermaid
+flowchart LR
+    A[Laptop logs] --> C[collect.py]
+    B[Server logs] --> D[collect.py]
+    C --> E[merge.py: join and price]
+    D --> E
+    E --> F[serve.py: one private endpoint]
+    F --> G[Next.js page and share card]
 ```
-VPS  ~/.claude, ~/.codex ── collect.py ─┐
-Mac  ~/.claude, ~/.codex ── collect.py ─┴─ serve.py (VPS, ~/apps/token-ledger) ── merge + price ──► GET /usage
-       (over SSH, mac.sh)                                                                              │
-                                     ledger-api.boogles.dev (Caddy, bearer token) ◄────────────────────┘
-                                                        │
-                    Vercel: page + link preview (server fetch, 1 min / 10 min cache), /api/usage (Reload)
-```
 
-- **collect.py** (stdlib Python, runs on any machine) reads local session logs and keeps only hourly token counts per provider and model (10-minute buckets for the last 49 hours), plus hashed session ids for distinct counts. Prompts, code, paths and project names never leave the machine.
-  - Claude Code: one record per assistant message, de-duplicated by message and request id.
-  - Codex: `last_token_usage` from each `token_count` event, with the model taken from `turn_context`.
-- **merge.py** unions machines, prices every row with LiteLLM rates (input, cache read, 5 min / 1 h cache writes, output) and precomputes session windows.
-- **serve.py** answers `GET /usage` (bearer token): it re-collects on the VPS and the Mac (incremental, usually 1 to 5 s), at most once a minute however many people ask, and returns the merged dataset. It takes no input, so callers can trigger a recount but never change numbers. An asleep Mac is skipped for 10 minutes and its last snapshot used.
-- **History**: Claude Code deletes transcripts after 30 days, so the collector keeps per-message counts from deleted logs in `raw/collect-state.json`; `mac.sh` keeps a copy of the Mac's state in `raw/mac-collect-state.json` and restores it if the Mac loses it. These files are the long-term record. They live in `~/apps/token-ledger/raw` (nightly backup), never in git.
-- **The site**: the page and the link-preview image fetch `/usage` on the server (cached 1 minute and 10 minutes), so they're current without redeploys; pushes to `main` deploy through Vercel's GitHub integration. In the browser the page then fetches `/api/usage` once for the latest numbers (digits roll when they change), and the Reload button does the same. Filtering (24H to all time, Claude Code / Codex) runs in the browser, and the URL keeps the view (`?range=7d&source=claude`). **Custom** opens a calendar for any period: whole days give `?from=2026-10-01&to=2026-10-15` (`to` inclusive), hours give `?from=2026-11-14T09:00&to=2026-11-14T18:00` (`to` exclusive). Deltas compare against the same-length stretch just before it. Session counts only exist for the presets (a session can span days, so daily counts don't add up), so a custom range shows model calls instead.
-- **24H is rolling**: the window starts at generatedAt − 24h, floored to 10 minutes. Sessions use the same window.
+The collector is plain Python with nothing to install. It reads the logs both tools already write, counts each message once, and prices it with [LiteLLM](https://github.com/BerriAI/litellm)'s rates. More in [how it runs](docs/RUNTIME.md).
 
-Costs are API-equivalent estimates. Subscription plans bill differently.
+## 🚀 Quick Start
 
-## Runtime (VPS)
+**You need:** Python 3, Node.js, [pnpm](https://pnpm.io), and some Claude Code or Codex history.
 
-`scripts/install-runtime.sh` installs or updates it from a checkout: copies `collector/` to `~/apps/token-ledger`, pulls `LEDGER_API_TOKEN` / `LEDGER_API_URL` from Infisical into `~/apps/token-ledger/.env` (mode 600), and enables the user units in `deploy/`:
-
-- `token-ledger-api.service`: serve.py on `127.0.0.1:8330`, public through Caddy as `ledger-api.boogles.dev` (site block in `~/apps/llm-gateway/caddy/Caddyfile`).
-- `token-ledger-collect.timer`: hits `/usage` every 10 minutes, so history is captured and on-click refreshes stay quick; WhatsApp `notify` on failure.
-
-The checkout itself isn't needed after installing.
-
-## Develop
+1. Clone and install.
 
 ```bash
+git clone https://github.com/apneduniya/token-ledger.git
+cd token-ledger
 pnpm install
-infisical run --path=/token-ledger -- pnpm dev   # LEDGER_API_URL / LEDGER_API_TOKEN from Infisical (boogles-builds, dev)
 ```
 
-Secrets live in Infisical (project `boogles-builds`, folder `/token-ledger`, `dev` and `prod`) and in the Vercel project env. Optional: `NEXT_PUBLIC_OWNER`, `NEXT_PUBLIC_HANDLE`, `NEXT_PUBLIC_SITE_URL`; for serve.py `MAC_HOST`, `RATES` (LiteLLM price file; falls back to T3's copy, then a daily download), `MIN_AGE`, `MAC_BACKOFF`.
+2. Start the endpoint. It reads the logs on this machine.
 
-## Stack
+```bash
+LEDGER_API_TOKEN=pick-a-secret python3 collector/serve.py
+```
 
-Next.js 15, Tailwind 4, Recharts, Radix, Remix Icon, Number Flow, Geist and Instrument Serif, `html-to-image` for the share card, `next/og` for link previews.
+3. In a second terminal, start the page with your name on it.
+
+```bash
+LEDGER_API_URL=http://127.0.0.1:8330/usage LEDGER_API_TOKEN=pick-a-secret \
+NEXT_PUBLIC_OWNER="Your name" NEXT_PUBLIC_HANDLE="@you" pnpm dev
+```
+
+4. Open http://localhost:3000.
+
+> 💡 The first count reads your whole history, so it can take a minute or two. After that it only reads what's new.
+
+## 🗂 Project layout
+
+| Path | What's inside |
+|---|---|
+| [`collector`](collector) | Reads the logs, merges machines, serves the numbers |
+| [`src`](src) | The page, the charts and the share card |
+| [`deploy`](deploy) | systemd units for running it on a server |
+| [`plans`](plans) | Notes behind the motion and polish |
+
+## 🤗 Contributing
+
+1. Fork the repository.
+2. Create a new branch: `git checkout -b feature-name`.
+3. Make your changes, and run `pnpm lint`.
+4. Push your branch: `git push origin feature-name`.
+5. Create a pull request.
+
+## 🙏 Acknowledgements
+
+- [LiteLLM](https://github.com/BerriAI/litellm) for model prices.
+- [Recharts](https://recharts.org), [Radix](https://www.radix-ui.com), [Number Flow](https://number-flow.barvian.me) and [Remix Icon](https://remixicon.com).
+- [emilkowalski/skills](https://github.com/emilkowalski/skills) for the animation skills in `.claude/skills`, under [their own MIT licence](.claude/skills/LICENSE-emilkowalski-skills).
+
+## 🧾 License
+
+[MIT](LICENSE). Not affiliated with Anthropic or OpenAI.
+
+<p align="center">Made with ❤️ by <a href="https://thatsmeadarsh.com">Adarsh Gupta</a></p>
